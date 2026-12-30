@@ -89,44 +89,39 @@ Item {
                 }
             }
         }
-        Image {
-            id: sourceImage
-            visible: false
-            cache: false
-            source: card.art.image || ""
-        }
-        // Crop once per cover, not on spectrum frames. Canvas also works on Qt's software renderer.
+        // The decoder supplies the aspect ratio with the pixels. Never wait for a
+        // second Image to learn the crop bounds: it can finish after the canvas.
         Canvas {
             id: coverImage
             objectName: "artwork"
             anchors.fill: parent
             visible: card.hasArt
+            readonly property string source: card.art.image || ""
             property url loaded
             function updateImage() {
+                if (loaded.toString() === source) return
                 if (loaded.toString()) unloadImage(loaded)
-                loaded = sourceImage.source
-                if (loaded.toString()) loadImage(loaded)
+                loaded = source
+                if (source) loadImage(loaded)
                 requestPaint()
             }
-            onImageLoaded: requestPaint()
-            Connections {
-                target: sourceImage
-                function onSourceChanged() { coverImage.updateImage() }
-            }
+            onSourceChanged: updateImage()
             Component.onCompleted: updateImage()
+            onImageLoaded: requestPaint()
+            onVisibleChanged: if (visible) requestPaint()
             property real corner: Math.min(14, card.curve * 0.58)
             onCornerChanged: requestPaint()
             onPaint: {
                 const ctx = getContext("2d")
                 ctx.reset()
-                if (!visible || !isImageLoaded(loaded)) return
+                if (!visible || !source || !isImageLoaded(loaded)) return
                 ctx.beginPath()
                 ctx.roundedRect(0, 0, width, height, corner, corner)
                 ctx.clip()
-                const w = sourceImage.sourceSize.width
-                const h = sourceImage.sourceSize.height
-                const side = Math.min(w, h)
-                ctx.drawImage(loaded, (w-side)/2, (h-side)/2, side, side, 0, 0, width, height)
+                const aspect = card.art.aspect || 1
+                const w = Math.max(width, height * aspect)
+                const h = Math.max(height, width / aspect)
+                ctx.drawImage(loaded, (width - w) / 2, (height - h) / 2, w, h)
             }
         }
         Rectangle {

@@ -86,8 +86,28 @@ void Art::sync()
     if (pending)
         pending->abort();
     b.put("art", QVariantMap {});
+    retries = 0;
+    loadCover();
+}
+
+void Art::retryCover()
+{
+    // Some players publish file URLs before the writer has finished. Limit
+    // retries to the current track and cancel on URL or permission changes.
+    if (retries >= 2)
+        return;
+    const int delay = retries++ == 0 ? 350 : 1500;
+    QTimer::singleShot(delay, this, [this, job = generation] {
+        if (job == generation)
+            loadCover();
+    });
+}
+
+void Art::loadCover()
+{
     const QUrl url(media.value("url").toString());
-    if (!allowed(url, remote))
+    const auto https = config.value("https");
+    if (!allowed(url, https.typeId() == QMetaType::Bool && https.toBool()))
         return;
     if (url.isLocalFile())
         work(url.toLocalFile(), {});
@@ -124,10 +144,17 @@ void Art::fetch(const QUrl &url)
         reply->deleteLater();
         if (reply == pending)
             pending.clear();
-        if (job != generation || reply->error() != QNetworkReply::NoError
-            || reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200
-            || reply->bytesAvailable() > limit)
+        if (job != generation || reply->bytesAvailable() > limit)
             return;
+        const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const auto error = reply->error();
+        if (error != QNetworkReply::NoError || status != 200) {
+            if (status == 408 || status == 500 || status == 502 || status == 503 || status == 504
+                || error == QNetworkReply::TimeoutError || error == QNetworkReply::TemporaryNetworkFailureError
+                || error == QNetworkReply::RemoteHostClosedError || error == QNetworkReply::OperationCanceledError)
+                retryCover();
+            return;
+        }
         work({}, reply->read(limit + 1));
     });
 }
@@ -137,8 +164,13 @@ void Art::work(const QString &path, const QByteArray &bytes)
     auto *watcher = new QFutureWatcher<QVariantMap>(this);
     connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher, job = generation] {
         watcher->deleteLater();
-        if (job == generation)
-            b.put("art", watcher->result());
+        if (job != generation)
+            return;
+        const auto art = watcher->result();
+        if (art.isEmpty())
+            retryCover();
+        else
+            b.put("art", art);
     });
     watcher->setFuture(QtConcurrent::run([path, bytes] {
         return decode(path.isEmpty() ? bytes : readCover(path));
@@ -203,5 +235,5 @@ QVariantMap Art::decode(const QByteArray &bytes)
     }
     if (!top)
         return {};
-    return { { "image", png(image) }, { "tint", tint } };
+    return { { "image", png(image) }, { "tint", tint }, { "aspect", double(image.width()) / image.height() } };
 }

@@ -1,3 +1,4 @@
+#include "art.h"
 #include "backend.h"
 #include "prefs.h"
 #include "theme.h"
@@ -130,6 +131,46 @@ class UiTests : public QObject {
     Q_OBJECT
 private slots:
     void initTestCase() { QQuickStyle::setStyle("Material"); }
+
+    void coverChangesWithoutSkippingBack()
+    {
+        Scene ui;
+        QVERIFY(ui.window);
+        ui.backend.command("toggle");
+        ui.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        QTRY_COMPARE(ui.item("card")->opacity(), 1.0);
+        auto *cover = ui.item("artwork");
+        QVERIFY(cover);
+        for (int n = 0; n < 36; ++n) {
+            ui.backend.put("art", QVariantMap{});
+            QTest::qWait(5 + (n % 6) * 4);
+            QImage image(128, n % 2 ? 128 : 96, QImage::Format_RGB32);
+            const QColor expected = QColor::fromHsv(10 * n, 220, 240);
+            // A non-trivial PNG keeps both asynchronous decoders busy.
+            QRandomGenerator noise(n + 1);
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    image.setPixel(x, y, noise.generate() | 0xff000000);
+            QPainter painter(&image);
+            painter.fillRect(QRect(image.width() / 2 - 20, image.height() / 2 - 20, 40, 40), expected);
+            painter.end();
+            QBuffer buffer;
+            QVERIFY(buffer.open(QIODevice::WriteOnly));
+            QVERIFY(image.save(&buffer, "PNG"));
+            auto art = Art::decode(buffer.data());
+            QVERIFY(!art.isEmpty());
+            art["tint"] = QColor("#112233"); // A tinted, empty card must never count as a cover.
+            ui.backend.put("art", art);
+            auto correct = [&] {
+                auto center = cover->mapToScene(cover->boundingRect().center());
+                const QColor actual = ui.window->grabWindow().pixelColor((center * ui.window->devicePixelRatio()).toPoint());
+                return qAbs(actual.red() - expected.red()) < 4 && qAbs(actual.green() - expected.green()) < 4
+                    && qAbs(actual.blue() - expected.blue()) < 4;
+            };
+            QTRY_VERIFY_WITH_TIMEOUT(correct(), 400);
+        }
+    }
 
     void compactCard()
     {

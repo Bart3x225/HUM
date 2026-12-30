@@ -193,6 +193,46 @@ private slots:
         QVERIFY(b.data.value("art").toMap().isEmpty());
     }
 
+    void lateArtworkWithoutTrackChange()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Backend b;
+        TestArt art(b);
+        QImage image(32, 32, QImage::Format_RGB32);
+        image.fill(Qt::cyan);
+        const auto file = dir.filePath("late.png");
+        b.put("media", QVariantMap{{"url", QUrl::fromLocalFile(file).toString()}});
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(1000));
+        QCoreApplication::processEvents();
+        QVERIFY(image.save(file));
+        QTRY_COMPARE_WITH_TIMEOUT(b.data["art"].toMap()["tint"].value<QColor>(), QColor(Qt::cyan), 900);
+    }
+
+    void transientCoverFailure()
+    {
+        Backend b;
+        TestArt art(b);
+        b.put("cfg", QVariantMap{{"https", true}});
+        b.put("media", QVariantMap{{"url", "https://example.invalid/cover"}});
+        QCOMPARE(art.replies.size(), 1);
+        art.replies.last()->complete({}, 503);
+        QTRY_COMPARE_WITH_TIMEOUT(art.replies.size(), 2, 900);
+        QImage image(8, 8, QImage::Format_RGB32);
+        image.fill(Qt::cyan);
+        QBuffer buffer;
+        QVERIFY(buffer.open(QIODevice::WriteOnly));
+        QVERIFY(image.save(&buffer, "PNG"));
+        art.replies.last()->complete(buffer.data());
+        QTRY_COMPARE(b.data["art"].toMap()["tint"].value<QColor>(), QColor(Qt::cyan));
+        b.put("media", QVariantMap{{"url", "https://example.invalid/second"}});
+        art.replies.last()->complete({}, 503);
+        b.put("cfg", QVariantMap{{"https", false}});
+        QTest::qWait(550);
+        QCOMPARE(art.replies.size(), 3);
+        QVERIFY(b.data["art"].toMap().isEmpty());
+    }
+
     void localCoversAndSwitches()
     {
         QTemporaryDir dir;
@@ -247,6 +287,7 @@ private slots:
             return buffer.data();
         };
         const auto art = Art::decode(bytes());
+        QCOMPARE(art.value("aspect").toDouble(), 2.0);
         QCOMPARE(art.value("tint").value<QColor>(), QColor(Qt::red));
         auto data = art.value("image").toString();
         QVERIFY(data.startsWith("data:image/png;base64,"));

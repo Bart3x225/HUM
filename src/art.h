@@ -18,6 +18,9 @@ public:
 
 private:
     void sync();
+    void loadCover();
+    void retryCover();
+    int retries = 0;
     void fetch(const QUrl &url);
     virtual QNetworkReply *get(const QNetworkRequest &request);
     void work(const QString &path, const QByteArray &bytes);
