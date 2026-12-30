@@ -26,6 +26,7 @@ Item {
         required property string cmd
         required property string path
         property bool solid: false
+        property bool highlighted: false
         readonly property bool primary: cmd === "play"
         readonly property color pigment: primary && enabled
             ? (controls.hud.accent.hslLightness > 0.56 ? "#111116" : "white") : controls.hud.ink
@@ -49,7 +50,8 @@ Item {
                 width: key.primary ? 34 : key.height
                 height: width
                 radius: width / 2
-                color: key.primary && key.enabled ? controls.hud.accent
+                color: key.highlighted ? Qt.alpha(controls.hud.ink, key.hovered ? 0.30 : 0.20)
+                     : key.primary && key.enabled ? controls.hud.accent
                      : Qt.alpha(controls.hud.ink, key.hovered ? 0.13 : key.primary ? 0.14 : 0)
                 scale: key.down ? 0.91 : key.hovered && key.enabled ? 1.06 : 1
                 Behavior on scale { NumberAnimation { duration: controls.hud.motion ? 90 : 0 } }
@@ -105,7 +107,15 @@ Item {
             cmd: "settings"; text: qsTr("Settings")
             path: "M3 6H5 M10 6H17 M3 14H10 M15 14H17 M5 6A2.5 2.5 0 1 0 10 6A2.5 2.5 0 1 0 5 6 M10 14A2.5 2.5 0 1 0 15 14A2.5 2.5 0 1 0 10 14"
         }
-        Key { cmd: "safe"; text: qsTr("Safe mode"); path: "M4 12.5L10 6.5L16 12.5" }
+        Key {
+            cmd: "toggleSafe"; objectName: "safe"
+            highlighted: !!backend.s.safe
+            Accessible.checkable: true
+            Accessible.checked: highlighted
+            text: highlighted ? qsTr("Turn off safe mode") : qsTr("Safe mode")
+            path: highlighted ? "M10 2 L17 5 V9 Q17 15 10 18 Q3 15 3 9 V5 Z M7 10 L9 12 L13 8"
+                              : "M4 12.5L10 6.5L16 12.5"
+        }
     }
 
     component Rail: Item {

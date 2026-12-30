@@ -6,7 +6,7 @@
 
 HuM to nakładka muzyczna na Linuksa. Zwinięta karta pokazuje tytuł utworu, okładkę i 12 pasm widma. Po rozwinięciu możesz sterować odtwarzaniem, przewijać utwór i zmieniać głośność odtwarzacza.
 
-**Do gier:** wyłącz „Rozwijaj po najechaniu”. Wtedy zwinięta karta przepuszcza kliknięcia i nie przejmuje fokusu klawiatury. Polecenie `hum safe` wyłącza rozwijanie po najechaniu w bieżącej sesji.
+**Do gier:** wyłącz „Rozwijaj po najechaniu”. Wtedy zwinięta karta przepuszcza kliknięcia i nie przejmuje fokusu klawiatury. Kliknij **Tryb gry**, aby zwinąć panel i tymczasowo zablokować rozwijanie po najechaniu. Aby wyłączyć tryb gry, naciśnij `Super+Shift+M` i kliknij ten sam przycisk (teraz z ikoną tarczy) lub odznacz **Tryb gry** w menu zasobnika. Wróci zapisane ustawienie rozwijania po najechaniu. Polecenie `hum safe` zawsze włącza tryb gry, nawet przy ponownym wywołaniu.
 
 ## Budowanie i instalacja na Arch Linux lub Omarchy
 

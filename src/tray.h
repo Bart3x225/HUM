@@ -24,18 +24,23 @@ struct Tray {
         };
         auto *toggle = button("toggle");
         auto *expand = button("expand");
+        auto *safe = button("toggleSafe");
+        safe->setCheckable(true);
+        safe->setChecked(b.data.value("safe").toBool());
+        QObject::connect(&b, &Backend::safeChanged, safe, &QAction::setChecked);
         auto *settings = button("settings");
         menu->addSeparator();
         auto *quit = button("quit");
         auto translate = [=] {
             toggle->setText(QObject::tr("Show / hide"));
             expand->setText(QObject::tr("Expand / collapse"));
+            safe->setText(QObject::tr("Safe mode"));
             settings->setText(QObject::tr("Settings"));
             quit->setText(QObject::tr("Quit HuM"));
         };
         translate();
         QObject::connect(&translator, &Translator::changed, menu, translate);
-        for (auto *action : {toggle, expand, settings})
+        for (auto *action : {toggle, expand, safe, settings})
             QObject::connect(action, &QAction::triggered, &b, [action, &b] { b.command(action->objectName()); });
         QObject::connect(quit, &QAction::triggered, &remote, [&remote] { remote.Send("quit"); });
         QObject::connect(&item, &KStatusNotifierItem::activateRequested, &b, [&b] { b.command("toggle"); });

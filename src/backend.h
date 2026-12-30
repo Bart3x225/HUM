@@ -9,7 +9,7 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantMap s READ state NOTIFY changed)
 public:
     using QObject::QObject;
-    QVariantMap data { { "mode", "hidden" }, { "hover", false }, { "cfg", QVariantMap { } },
+    QVariantMap data { { "mode", "hidden" }, { "safe", false }, { "hover", false }, { "cfg", QVariantMap { } },
         { "frame", QVariantMap { } }, { "media", QVariantMap { } }, { "art", QVariantMap { } },
         { "audioError", false }, { "configError", false }, { "controlError", false }, { "offset", 0 }, { "logo", QString() } };
     QVariantMap state() const { return data; }
@@ -22,6 +22,7 @@ public:
     Q_INVOKABLE void moveBy(int x, int y, bool end) { emit moved(x, y, end); }
 signals:
     void changed();
+    void safeChanged(bool enabled);
     void action(QString name);
     void adjusted(QString control, double value);
     void moved(int x, int y, bool end);

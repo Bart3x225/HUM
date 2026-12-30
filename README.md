@@ -6,7 +6,7 @@
 
 HuM is a music overlay for Linux. The compact card shows the current track, album art and a 12-band spectrum. Expand it to pause, skip, seek or change the player's volume without leaving your current app.
 
-**For games:** leave **Expand on hover** off. The compact card lets clicks pass through and does not request keyboard focus. Run `hum safe` to collapse the panel and disable hover for the current session.
+**For games:** leave **Expand on hover** off. The compact card lets clicks pass through and does not request keyboard focus. Click **Safe mode** to collapse the panel and temporarily block hover. To turn it off, press `Super+Shift+M` and click the same button (now a shield), or uncheck **Safe mode** in the tray menu. This restores your saved hover preference. `hum safe` always enables safe mode, even when called twice.
 
 ## Build and install on Arch Linux or Omarchy
 

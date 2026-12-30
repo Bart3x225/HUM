@@ -9,6 +9,28 @@
 class TrayTests : public QObject {
     Q_OBJECT
 private slots:
+    void safeModeWhileHidden()
+    {
+        QTemporaryDir d;
+        Translator translator(d.filePath("language"));
+        Backend b;
+        Remote remote(b);
+        Tray tray(b, remote, translator);
+        auto *safe = tray.item.contextMenu()->findChild<QAction *>("toggleSafe");
+        QVERIFY(safe && safe->isCheckable());
+        QVERIFY(!safe->isChecked());
+        safe->trigger();
+        QVERIFY(b.data["safe"].toBool());
+        safe->trigger();
+        QVERIFY(!b.data["safe"].toBool());
+        QVERIFY(!b.data["hover"].toBool());
+        QVERIFY(remote.Send("safe"));
+        QVERIFY(remote.Send("safe"));
+        QVERIFY(safe->isChecked());
+        b.command("toggleSafe");
+        QVERIFY(!safe->isChecked());
+        QCOMPARE(remote.mode(), "hidden");
+    }
     void actionsWhileHidden()
     {
         QTemporaryDir d;

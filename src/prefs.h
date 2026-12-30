@@ -124,7 +124,7 @@ public:
         b.put("cfg", cfg);
         b.put("configError", false);
         if (reset) {
-            b.put("hover", cfg["hover"]);
+            b.put("hover", !b.data.value("safe").toBool() && cfg["hover"].toBool());
             b.command("leave");
         }
         emit updated();

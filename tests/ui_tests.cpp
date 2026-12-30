@@ -283,6 +283,39 @@ private slots:
         QCOMPARE(actions.size(), 0);
     }
 
+    void safeButtonRoundTrip()
+    {
+        Scene ui;
+        QVERIFY(ui.window);
+        auto cfg = ui.prefs.cfg;
+        cfg["hover"] = true;
+        QVERIFY(ui.prefs.save(cfg));
+        ui.backend.command("expand");
+        ui.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        auto *button = ui.item("safe");
+        QVERIFY(button);
+        QTRY_VERIFY(button->isEnabled());
+        const auto initial = button->property("text").toString();
+        ui.click("safe");
+        QTRY_COMPARE(ui.item("card")->height(), 64.0);
+        QVERIFY(!ui.backend.data["hover"].toBool());
+        ui.backend.command("expand");
+        QTRY_VERIFY(button->isEnabled());
+        const auto active = button->property("text").toString();
+        ui.capture("safe-active");
+        ui.click("safe");
+        QVERIFY(ui.backend.data["hover"].toBool());
+        QVERIFY(initial != active);
+        QCOMPARE(button->property("text").toString(), initial);
+        QCOMPARE(ui.backend.data["mode"].toString(), "compact");
+        QTest::mouseMove(ui.window, {5, 5});
+        QTest::mouseMove(ui.window, {90, 50});
+        QTRY_COMPARE_WITH_TIMEOUT(ui.backend.data["mode"].toString(), "hover", 800);
+        ui.prefs.load();
+        QVERIFY(ui.prefs.cfg["hover"].toBool());
+    }
+
     void desktopHoverAndDrag()
     {
         Scene ui;
