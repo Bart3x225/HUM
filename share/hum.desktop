@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=HuM
+Comment=One line on what it does
+Exec=hum %f
+Icon=hum
+Terminal=false
+Categories=Utility;
+StartupWMClass=hum
