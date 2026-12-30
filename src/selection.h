@@ -33,9 +33,11 @@ inline QVariantMap choose(const QMap<QString, QVariantMap> &players, const QStri
     if (desktop.isEmpty())
         desktop = id.section('.', 3, 3);
     const auto track = meta.value("mpris:trackid");
+    const qint64 length = qMax<qint64>(0, meta.value("mpris:length").toLongLong());
     const auto rawVolume = p.value("Volume");
     const double volume = rawVolume.typeId() == QMetaType::Double ? rawVolume.toDouble() : -1.0;
     return { { "id", id }, { "playing", playing }, { "desktop", desktop },
+        { "length", length }, { "canSeek", length > 0 && control && p.value("CanSeek").toBool() },
         { "title", meta.value("xesam:title").toString() },
         { "artist", meta.value("xesam:artist").toStringList().join(", ") },
         { "track", track.canConvert<QDBusObjectPath>() ? track.value<QDBusObjectPath>().path() : track.toString() },

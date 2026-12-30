@@ -18,7 +18,6 @@
   "Fetch covers from addresses supplied by the player.": "Pobieraj okładki z adresów podanych przez odtwarzacz.",
   "Invalid settings": "Błąd ustawień",
   "Liquid Glass": "Szkło",
-  "Lower %1 volume": "Ciszej: %1",
   "Manual": "Ręczna",
   "Modern": "Nowoczesny",
   "Motion": "Animacje",
@@ -31,12 +30,11 @@
   "Pause": "Wstrzymaj",
   "Paused": "Pauza",
   "Play": "Odtwórz",
-  "Player": "Odtwarzacz",
+  "Player volume": "Głośność odtwarzacza",
   "Playing": "Odtwarzanie",
   "Previous": "Poprzedni",
   "Pulse to the beat and animate transitions.": "Pulsowanie w rytm muzyki i płynne przejścia.",
   "Radius": "Promień",
-  "Raise %1 volume": "Głośniej: %1",
   "Rounded": "Zaokrąglony",
   "Safe mode": "Tryb gry",
   "Save": "Zapisz",
@@ -45,6 +43,6 @@
   "Spectrum sensitivity": "Czułość słupków",
   "Style": "Styl",
   "System audio": "Dźwięk systemu",
-  "System mix": "Miks systemu",
-  "Text": "Tekst"
+  "Text": "Tekst",
+  "Track position": "Pozycja utworu"
 }

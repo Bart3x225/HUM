@@ -18,7 +18,6 @@
   "Fetch covers from addresses supplied by the player.": "Hent omslag fra adresser angivet af afspilleren.",
   "Invalid settings": "Ugyldige indstillinger",
   "Liquid Glass": "Glas",
-  "Lower %1 volume": "Skru ned: %1",
   "Manual": "Manuel",
   "Modern": "Moderne",
   "Motion": "Bevægelse",
@@ -31,12 +30,11 @@
   "Pause": "Pause",
   "Paused": "På pause",
   "Play": "Afspil",
-  "Player": "Afspiller",
+  "Player volume": "Afspillerlydstyrke",
   "Playing": "Afspiller",
   "Previous": "Forrige",
   "Pulse to the beat and animate transitions.": "Pulsér i takt med musikken, og animér overgange.",
   "Radius": "Radius",
-  "Raise %1 volume": "Skru op: %1",
   "Rounded": "Afrundet",
   "Safe mode": "Spiltilstand",
   "Save": "Gem",
@@ -45,6 +43,6 @@
   "Spectrum sensitivity": "Følsomhed for spektrum",
   "Style": "Stil",
   "System audio": "Systemlyd",
-  "System mix": "Systemlyd",
-  "Text": "Tekst"
+  "Text": "Tekst",
+  "Track position": "Nummerposition"
 }

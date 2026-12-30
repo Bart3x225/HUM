@@ -108,7 +108,9 @@ struct Scene {
     void populate()
     {
         backend.put("media", QVariantMap {{"title", "Night Crossing"}, {"artist", "Low Tide"},
-            {"desktop", "Studio"}, {"play", true}, {"prev", true}, {"next", true}, {"volume", .57}});
+            {"desktop", "Studio"}, {"play", true}, {"prev", true}, {"next", true}, {"volume", .57},
+            {"length", 215000000LL}, {"canSeek", true}});
+        backend.put("position", 78000000LL);
         backend.put("art", QVariantMap {{"image", artwork()}, {"tint", QColor("#bc70af")}});
         backend.put("logo", artwork(true));
         backend.put("frame", QVariantMap {{"bars", QVariantList {.18, .38, .77, .44, .68, 1., .49, .24, .6, .35, .18, .08}}});
@@ -208,25 +210,36 @@ private slots:
         QTRY_VERIFY(play->isEnabled());
         ui.capture("expanded");
         QSignalSpy actions(&ui.backend, &Backend::action);
-        for (auto cmd : {"prev", "play", "next", "screen", "settings", "quieter", "louder", "sys-", "sys+"}) {
+        for (auto cmd : {"prev", "play", "next", "screen", "settings"}) {
             ui.click(cmd);
             QCOMPARE(actions.size(), 1);
             QCOMPARE(actions.takeFirst().first().toString(), cmd);
         }
+        QSignalSpy adjusted(&ui.backend, &Backend::adjusted);
+        QVERIFY(!ui.item("sys+") && !ui.item("quieter"));
+        QVERIFY(ui.item("volume") && ui.item("position"));
+        QCOMPARE(ui.item("elapsed")->property("text").toString(), "1:18");
+        QCOMPARE(ui.item("duration")->property("text").toString(), "3:35");
+        for (auto cmd : {"position", "volume"}) {
+            ui.click(cmd);
+            QTRY_COMPARE_WITH_TIMEOUT(adjusted.size(), 1, 600);
+            const auto sent = adjusted.takeFirst();
+            QCOMPARE(sent.first().toString(), cmd);
+            QVERIFY(qAbs(sent.last().toDouble() - .5) < .02);
+        }
         ui.backend.put("media", QVariantMap {{"volume", -1}});
-        for (auto cmd : {"prev", "play", "next", "quieter", "louder"}) {
+        for (auto cmd : {"prev", "play", "next", "volume", "position"}) {
             QVERIFY(!ui.item(cmd)->isEnabled());
             ui.click(cmd);
         }
         QVERIFY(actions.isEmpty());
-        ui.click("sys+");
-        QCOMPARE(actions.size(), 1);
+        QVERIFY(adjusted.isEmpty());
         ui.populate();
         ui.click("safe");
         QCOMPARE(ui.backend.data["mode"].toString(), "compact");
         QVERIFY(!play->isEnabled());
         ui.click("play");
-        QCOMPARE(actions.size(), 1);
+        QCOMPARE(actions.size(), 0);
     }
 
     void desktopHoverAndDrag()

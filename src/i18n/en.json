@@ -18,7 +18,6 @@
   "Fetch covers from addresses supplied by the player.": "Fetch covers from addresses supplied by the player.",
   "Invalid settings": "Invalid settings",
   "Liquid Glass": "Liquid Glass",
-  "Lower %1 volume": "Lower %1 volume",
   "Manual": "Manual",
   "Modern": "Modern",
   "Motion": "Motion",
@@ -31,12 +30,11 @@
   "Pause": "Pause",
   "Paused": "Paused",
   "Play": "Play",
-  "Player": "Player",
+  "Player volume": "Player volume",
   "Playing": "Playing",
   "Previous": "Previous",
   "Pulse to the beat and animate transitions.": "Pulse to the beat and animate transitions.",
   "Radius": "Radius",
-  "Raise %1 volume": "Raise %1 volume",
   "Rounded": "Rounded",
   "Safe mode": "Safe mode",
   "Save": "Save",
@@ -45,6 +43,6 @@
   "Spectrum sensitivity": "Spectrum sensitivity",
   "Style": "Style",
   "System audio": "System audio",
-  "System mix": "System mix",
-  "Text": "Text"
+  "Text": "Text",
+  "Track position": "Track position"
 }

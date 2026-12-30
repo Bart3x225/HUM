@@ -36,7 +36,7 @@ ApplicationWindow {
         y: 16 + (win.openPanel ? 0 : win.s.offset || 0)
         height: win.openPanel ? 144 : 64
         opacity: win.s.mode === "hidden" ? 0 : 1
-        scale: (0.965 + 0.035 * opacity) * (1 + (drag.pressed ? 0 : 0.048 * pulse))
+        scale: (0.965 + 0.035 * opacity) * (1 + (drag.pressed || controls.adjusting ? 0 : 0.048 * pulse))
         cfg: win.s.cfg
         media: win.s.media
         art: win.s.art

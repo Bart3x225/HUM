@@ -19,6 +19,11 @@ const QString props = "org.freedesktop.DBus.Properties";
 Players::Players(Backend &owner) : b(owner)
 {
     connect(&b, &Backend::action, this, &Players::act);
+    connect(&b, &Backend::adjusted, this, &Players::adjust);
+    connect(&b, &Backend::changed, this, &Players::syncTimeline);
+    positionTimer.setInterval(850);
+    connect(&positionTimer, &QTimer::timeout, this, &Players::readPosition);
+    bus.connect({}, path, api, "Seeked", this, SLOT(seeked(qlonglong,QDBusMessage)));
     bus.connect(dbus, busPath, dbus, "NameOwnerChanged", this, SLOT(ownerChanged(QString,QString,QString)));
     bus.connect({}, path, props, "PropertiesChanged", this, SLOT(changed(QString,QVariantMap,QStringList,QDBusMessage)));
     ask(QDBusMessage::createMethodCall(dbus, busPath, dbus, "ListNames"), [this](const QDBusMessage &reply) {
@@ -212,7 +217,11 @@ void Players::act(const QString &command)
         tool->start("wpctl", { "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", command == "sys+" ? "5%+" : "5%-" });
         return;
     }
-    const auto message = request(command);
+    sendAction(request(command));
+}
+
+void Players::sendAction(const QDBusMessage &message)
+{
     if (message.type() != QDBusMessage::MethodCallMessage)
         return;
     const auto id = b.data.value("media").toMap().value("id").toString();
@@ -229,4 +238,103 @@ void Players::act(const QString &command)
         b.put("controlError", reply.type() == QDBusMessage::ErrorMessage);
         refresh(id);
     });
+}
+
+// MPRIS leaves Position out of PropertiesChanged. Query it only while visible,
+// plus once on expansion, track change or pause. All times are microseconds.
+void Players::syncTimeline()
+{
+    const auto mode = b.data.value("mode");
+    const bool open = mode == "hover" || mode == "pinned";
+    const auto media = b.data.value("media").toMap();
+    const QVariantList key {media.value("id"), media.value("track"), media.value("title"),
+                            media.value("length"), media.value("playing")};
+    if (expanded == open && timeline == key)
+        return;
+    expanded = open;
+    timeline = key;
+    ++positionToken;
+    reading = false;
+    positionTimer.stop();
+    if (!expanded || media.value("length").toLongLong() <= 0) {
+        b.put("position", -1LL);
+        return;
+    }
+    const auto player = players.value(media.value("id").toString());
+    b.put("position", player.fields.value("Position", -1LL));
+    readPosition();
+    if (media.value("playing").toBool())
+        positionTimer.start();
+}
+
+void Players::seeked(qlonglong value, const QDBusMessage &message)
+{
+    const auto id = b.data.value("media").toMap().value("id").toString();
+    if (!players.contains(id) || players.value(id).owner != message.service())
+        return;
+    ++positionToken;
+    reading = false;
+    players[id].fields["Position"] = value;
+    if (expanded)
+        b.put("position", value);
+}
+
+void Players::readPosition()
+{
+    const auto id = b.data.value("media").toMap().value("id").toString();
+    const auto owner = players.value(id).owner;
+    if (owner.isEmpty() || !expanded || reading)
+        return;
+    reading = true;
+    auto get = QDBusMessage::createMethodCall(owner, path, props, "Get");
+    get << api << QString("Position");
+    ask(get, [this, token = positionToken, id](const QDBusMessage &reply) {
+        if (token != positionToken)
+            return;
+        reading = false;
+        const QDBusReply<QDBusVariant> result(reply);
+        if (!result.isValid() || !players.contains(id))
+            return;
+        const auto value = result.value().variant().toLongLong();
+        players[id].fields["Position"] = value;
+        b.put("position", value);
+    });
+}
+
+void Players::adjust(const QString &control, double value)
+{
+    const auto media = b.data.value("media").toMap();
+    const auto id = media.value("id").toString();
+    const auto owner = players.value(id).owner;
+    if (!expanded || owner.isEmpty())
+        return;
+    if (control == "volume" && media.value("volume", -1).toDouble() >= 0) {
+        auto message = QDBusMessage::createMethodCall(owner, path, props, "Set");
+        message << api << QString("Volume") << QVariant::fromValue(QDBusVariant(value));
+        sendAction(message);
+    } else if (control == "position" && media.value("canSeek").toBool()) {
+        const auto length = media.value("length").toLongLong();
+        const auto target = qMin(length - 1, qRound64(value * length));
+        const auto track = media.value("track").toString();
+        const bool absolute = track.startsWith('/') && track != "/org/mpris/MediaPlayer2/TrackList/NoTrack"
+            && QDBusObjectPath(track).path() == track;
+        auto message = QDBusMessage::createMethodCall(owner, path, api, absolute ? "SetPosition" : "Seek");
+        if (absolute)
+            message << QVariant::fromValue(QDBusObjectPath(track)) << target;
+        else {
+            const auto current = b.data.value("position", -1).toLongLong();
+            if (current < 0)
+                return;
+            message << qint64(target - current);
+        }
+        ++positionToken;
+        reading = false;
+        b.put("position", target);
+        ask(message, [this, token = positionToken](const QDBusMessage &reply) {
+            if (token != positionToken)
+                return;
+            b.put("controlError", reply.type() == QDBusMessage::ErrorMessage);
+            readPosition();
+        });
+    }
 }

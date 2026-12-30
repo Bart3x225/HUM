@@ -9,9 +9,13 @@ Item {
     property AbstractButton hinted
     readonly property string hint: hinted && hinted.enabled ? hinted.text : ""
     readonly property bool volumeAvailable: hud.media.volume >= 0
-    readonly property string percent: {
-        const locale = Qt.locale(translator.language)
-        return Math.round(hud.media.volume * 100).toLocaleString(locale, "f", 0) + "%"
+    readonly property real lengthUs: hud.media.length || 0
+    readonly property real positionUs: backend.s.position ?? -1
+    readonly property bool adjusting: scrub.active || volume.active
+    function clock(us: real): string {
+        if (us < 0 || !lengthUs) return "–:––"
+        const sec = Math.floor(us / 1000000)
+        return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0")
     }
     width: 320
     height: 74
@@ -104,51 +108,112 @@ Item {
         Key { cmd: "safe"; text: qsTr("Safe mode"); path: "M4 12.5L10 6.5L16 12.5" }
     }
 
-    component Volume: Rectangle {
-        id: group
-        required property bool player
-        readonly property string label: player ? qsTr("Player") : qsTr("System mix")
-        y: 42
-        width: 142
-        height: 30
-        color: Qt.alpha(controls.hud.ink, 0.065)
-        radius: Math.min(15, controls.hud.curve)
-        Key {
-            width: 30; height: 30
-            anchors.left: parent.left
-            cmd: group.player ? "quieter" : "sys-"
-            text: qsTr("Lower %1 volume").arg(group.label)
-            path: "M5 10H15"
+    component Rail: Item {
+        id: rail
+        required property string command
+        required property string label
+        required property real current
+        readonly property bool active: touch.pressed
+        readonly property real ratio: active ? localValue : Math.min(1, Math.max(0, current))
+        property real localValue: 0
+        property string source: ""
+        property string track: ""
+        objectName: command
+        height: 21
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: 194
+        Accessible.name: label
+        Accessible.role: Accessible.Slider
+        function submit() {
+            if (enabled && source === (controls.hud.media.id || "") && track === (controls.hud.media.track || ""))
+                backend.adjust(command, localValue)
         }
-        Text {
-            anchors.centerIn: parent
-            width: 84
-            text: group.player && controls.volumeAvailable ? group.label + "  " + controls.percent : group.label
-            horizontalAlignment: Text.AlignHCenter
-            font { family: "Noto Sans"; pixelSize: 11; weight: Font.Medium }
-            fontSizeMode: Text.HorizontalFit
-            minimumPixelSize: 9
-            elide: Text.ElideRight
-            color: controls.hud.ink
-            opacity: group.enabled ? 0.9 : 0.45
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width; height: 4; radius: 2
+            color: Qt.alpha(controls.hud.ink, 0.18)
+            Rectangle {
+                anchors.left: parent.left
+                width: parent.width * rail.ratio; height: parent.height; radius: 2
+                color: controls.hud.accent
+            }
+            Rectangle {
+                visible: rail.enabled
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.leftMargin: parent.width * rail.ratio - width / 2
+                width: rail.active || touch.containsMouse ? 11 : 8; height: width; radius: width / 2
+                color: controls.hud.ink
+            }
         }
-        Key {
-            width: 30; height: 30
-            anchors.right: parent.right
-            cmd: group.player ? "louder" : "sys+"
-            text: qsTr("Raise %1 volume").arg(group.label)
-            path: "M5 10H15 M10 5V15"
+        Timer {
+            id: flush
+            interval: 70
+            onTriggered: if (touch.pressed) rail.submit()
+        }
+        MouseArea {
+            id: touch
+            anchors.fill: parent
+            hoverEnabled: true
+            preventStealing: true
+            cursorShape: Qt.PointingHandCursor
+            function updateValue(mx: real) {
+                const ratio = Math.min(1, Math.max(0, mx / width))
+                rail.localValue = rail.LayoutMirroring.enabled ? 1 - ratio : ratio
+            }
+            onPressed: mouse => {
+                rail.source = controls.hud.media.id || ""
+                rail.track = controls.hud.media.track || ""
+                updateValue(mouse.x)
+            }
+            onPositionChanged: mouse => {
+                if (!pressed) return
+                updateValue(mouse.x)
+                if (rail.command === "volume" && !flush.running) flush.start()
+            }
+            onReleased: mouse => { flush.stop(); updateValue(mouse.x); rail.submit() }
+            onCanceled: flush.stop()
         }
     }
-    Volume {
-        anchors.left: parent.left
-        anchors.leftMargin: 12
-        player: true
+    component Stamp: Text {
+        width: 47; height: 21
+        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+        font { family: "Noto Sans"; pixelSize: 11; weight: Font.Medium }
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 8
+        color: controls.hud.ink; opacity: 0.84
+    }
+    Rail {
+        id: scrub; y: 33
+        command: "position"; label: qsTr("Track position")
+        enabled: !!controls.hud.media.canSeek && controls.lengthUs > 0
+        current: controls.lengthUs ? controls.positionUs / controls.lengthUs : 0
+    }
+    Stamp {
+        objectName: "elapsed"; anchors.left: parent.left; anchors.leftMargin: 8; y: scrub.y
+        text: controls.clock(scrub.active ? scrub.ratio * controls.lengthUs : Math.min(controls.lengthUs, controls.positionUs))
+    }
+    Stamp {
+        objectName: "duration"; anchors.right: parent.right; anchors.rightMargin: 8; y: scrub.y
+        text: controls.clock(controls.lengthUs)
+    }
+    Rail {
+        id: volume; y: 54
+        command: "volume"; label: qsTr("Player volume")
         enabled: controls.volumeAvailable
+        current: controls.volumeAvailable ? controls.hud.media.volume : 0
     }
-    Volume {
-        anchors.right: parent.right
-        anchors.rightMargin: 12
-        player: false
+    Shape {
+        anchors.left: parent.left; anchors.leftMargin: 23; y: 57
+        width: 16; height: 16; opacity: controls.volumeAvailable ? 0.88 : 0.4
+        ShapePath {
+            fillColor: "transparent"; strokeColor: controls.hud.ink; strokeWidth: 1.4
+            capStyle: ShapePath.RoundCap; joinStyle: ShapePath.RoundJoin
+            PathSvg { path: "M1 6H4L8 3V13L4 10H1Z M11 6Q13 8 11 10 M13 4Q17 8 13 12" }
+        }
+    }
+    Stamp {
+        anchors.right: parent.right; anchors.rightMargin: 8; y: volume.y
+        text: controls.volumeAvailable ? Math.round(volume.ratio * 100) + "%" : "—"
     }
 }

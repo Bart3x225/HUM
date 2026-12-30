@@ -6,6 +6,7 @@
 #include <functional>
 #include <QDBusVariant>
 #include <QObject>
+#include <QTimer>
 
 class Backend;
 
@@ -16,6 +17,7 @@ public:
     QDBusMessage request(const QString &command) const;
 
 private slots:
+    void seeked(qlonglong position, const QDBusMessage &message);
     void ownerChanged(const QString &id, const QString &oldOwner, const QString &newOwner);
     void changed(const QString &interface, QVariantMap fields, QStringList invalid, const QDBusMessage &message);
 
@@ -35,6 +37,14 @@ private:
     void refreshDesktop(const QString &id);
     void publish(bool initial = false);
     void act(const QString &command);
+    void adjust(const QString &control, double value);
+    void sendAction(const QDBusMessage &message);
+    void syncTimeline();
+    void readPosition();
+    QTimer positionTimer;
+    quint64 positionToken = 0;
+    bool reading = false, expanded = false;
+    QVariantList timeline;
 
     Backend &b;
     QDBusConnection bus = QDBusConnection::sessionBus();

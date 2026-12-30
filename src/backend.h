@@ -14,10 +14,15 @@ public:
         { "audioError", false }, { "configError", false }, { "controlError", false }, { "offset", 0 }, { "logo", QString() } };
     QVariantMap state() const { return data; }
     void put(QString key, QVariant value);
+    Q_INVOKABLE void adjust(QString control, double value) {
+        if ((control == "volume" || control == "position") && value >= 0 && value <= 1)
+            emit adjusted(control, value);
+    }
     Q_INVOKABLE void command(QString command);
     Q_INVOKABLE void moveBy(int x, int y, bool end) { emit moved(x, y, end); }
 signals:
     void changed();
     void action(QString name);
+    void adjusted(QString control, double value);
     void moved(int x, int y, bool end);
 };

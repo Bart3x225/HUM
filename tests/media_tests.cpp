@@ -99,6 +99,10 @@ public:
             const QVariantMap desktop { { "DesktopEntry", "TestApp" } };
             return connection.send(m.createReply(QVariant(m.arguments().first() == api ? fields : desktop)));
         }
+        if (m.interface() == props && m.member() == "Get" && m.arguments().at(1)=="Position")
+            return connection.send(m.createReply(QVariant::fromValue(QDBusVariant(fields["Position"]))));
+        if (m.member() == "SetPosition" && m.arguments().at(0).value<QDBusObjectPath>().path() == "/track/1")
+            fields["Position"] = m.arguments().at(1);
         calls << m.member();
         if (m.interface() == props && m.member() == "Set") {
             if (denyVolume)
@@ -280,6 +284,39 @@ private slots:
         QTRY_VERIFY(!b.data.value("controlError").toBool());
         b.command("sys-");
         QTRY_VERIFY(b.data.value("controlError").toBool());
+    }
+
+    void timelineAndSliders()
+    {
+        TestPlayer player("Sliders");
+        auto meta = player.fields["Metadata"].toMap();
+        meta["mpris:length"] = 240000000LL;
+        player.fields["Metadata"] = meta;
+        player.fields["Position"] = 30000000LL;
+        player.fields["CanSeek"] = true;
+        QVERIFY(player.start());
+        Backend b;
+        Players p(b);
+        b.command("expand");
+        auto m = [&] {return b.data.value("media").toMap();};
+        QTRY_COMPARE(m()["id"],player.id);
+        QCOMPARE(m()["length"].toLongLong(),240000000LL);
+        QVERIFY(m()["canSeek"].toBool());
+        QTRY_COMPARE(b.data.value("position").toLongLong(),30000000LL);
+        auto slide = [&](QString key, double value) {
+            return QMetaObject::invokeMethod(&b,"adjust",Q_ARG(QString,key),Q_ARG(double,value));
+        };
+        QVERIFY(slide("volume",.78));
+        QTRY_COMPARE(player.fields["Volume"].toDouble(),.78);
+        QVERIFY(slide("position",.75));
+        QTRY_COMPARE(player.fields["Position"].toLongLong(),180000000LL);
+        QVERIFY(player.change({{"CanSeek",false}}));
+        QTRY_VERIFY(!m()["canSeek"].toBool());
+        QVERIFY(slide("position",.2));
+        QVERIFY(slide("volume",1.4));
+        QTest::qWait(70);
+        QCOMPARE(player.fields["Position"].toLongLong(),180000000LL);
+        QCOMPARE(player.fields["Volume"].toDouble(),.78);
     }
 
     void actionRepliesStayWithPlayer()
