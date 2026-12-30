@@ -14,10 +14,12 @@
   "Desktop hover": "Markørstyring",
   "Edge glow": "Kantlys",
   "Enter each color as #RRGGBB.": "Angiv hver farve som #RRGGBB.",
+  "Enter two different shortcuts with a modifier and a letter, digit or F1–F24.": "Angiv to forskellige genveje med Super, Ctrl eller Alt og et bogstav, tal eller F1–F24.",
   "Expand / collapse": "Udvid / skjul",
   "Expand on hover": "Udvid under markøren",
   "Fetch covers from addresses supplied by the player.": "Hent omslag fra adresser angivet af afspilleren.",
   "Invalid settings": "Ugyldige indstillinger",
+  "Keyboard shortcuts": "Tastaturgenveje",
   "Liquid Glass": "Glas",
   "Manual": "Manuel",
   "Modern": "Moderne",
@@ -47,5 +49,7 @@
   "Style": "Stil",
   "System audio": "Systemlyd",
   "Text": "Tekst",
-  "Track position": "Nummerposition"
+  "This shortcut is already in use by Hyprland.": "Denne genvej er allerede i brug i Hyprland.",
+  "Track position": "Nummerposition",
+  "Type a combination, e.g. Super+Shift+M.": "Skriv en kombination, f.eks. Super+Shift+M."
 }

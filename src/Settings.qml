@@ -25,6 +25,8 @@ ApplicationWindow {
     readonly property var palettes: ["cover", "omarchy", "manual"]
     readonly property bool manual: paletteBox.currentIndex === 2
     readonly property bool invalid: manual && !(bg.valid && fg.valid && accent.valid)
+    readonly property bool badKeys: !expandKey.combo || !toggleKey.combo || expandKey.combo === toggleKey.combo
+    readonly property bool conflict: expandKey.busy || toggleKey.busy
     property bool failed: false
     property bool applied: false
     // Keep an edit in progress intact when the file watcher reports a previous save.
@@ -36,6 +38,7 @@ ApplicationWindow {
         accent: accent.valid ? accent.text : initial.accent,
         radius: Math.round(radiusBox.value), opacity: Math.round(opacityBox.value),
         sensitivity: Math.round(gain.value),
+        expandKey: expandKey.combo, toggleKey: toggleKey.combo,
         motion: motion.checked, glow: glow.checked, hover: hoverBox.checked, https: web.checked
     })
     onDraftChanged: { failed = false; applied = false }
@@ -58,6 +61,12 @@ ApplicationWindow {
             const bad = !bg.valid ? bg : !fg.valid ? fg : accent
             bad.forceActiveFocus()
             bad.selectAll()
+            return
+        }
+        if (badKeys || conflict) {
+            const key = !expandKey.combo || expandKey.busy ? expandKey : toggleKey
+            key.forceActiveFocus()
+            key.selectAll()
             return
         }
         failed = !prefs.save(draft)
@@ -121,6 +130,27 @@ ApplicationWindow {
             color: win.ink
             font: choice.font
             elide: Text.ElideRight
+        }
+    }
+    component KeyField: TextField {
+        id: keyField
+        required property string label
+        readonly property string combo: prefs.chord(text)
+        readonly property bool busy: prefs.occupied.indexOf(combo) >= 0
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        implicitHeight: 38
+        maximumLength: 48
+        leftPadding: 12; rightPadding: 12; topPadding: 0; bottomPadding: 0
+        font { family: "Noto Sans"; pixelSize: 13; capitalization: Font.AllUppercase }
+        color: win.ink
+        Accessible.name: label
+        selectByMouse: true
+        LayoutMirroring.enabled: false
+        background: Rectangle {
+            color: win.field
+            border.color: !keyField.combo || keyField.busy ? theme.colors.red : keyField.activeFocus ? theme.accent : win.rule
+            radius: theme.radius
         }
     }
     component ColorField: TextField {
@@ -393,6 +423,26 @@ ApplicationWindow {
                     detail: qsTr("Fetch covers from addresses supplied by the player.")
                     checked: win.initial.https
                 }
+                Line { Layout.topMargin: 5; Layout.bottomMargin: 4 }
+                Text {
+                    text: qsTr("Keyboard shortcuts")
+                    color: win.ink
+                    font { family: "Noto Sans"; pixelSize: 14; weight: Font.DemiBold }
+                }
+                Caption {
+                    Layout.fillWidth: true
+                    text: qsTr("Type a combination, e.g. Super+Shift+M.")
+                }
+                Caption { text: expandKey.label; Layout.topMargin: 4 }
+                KeyField {
+                    id: expandKey; objectName: "expandKey"
+                    label: qsTr("Expand / collapse"); text: win.initial.expandKey
+                }
+                Caption { text: toggleKey.label; Layout.topMargin: 4 }
+                KeyField {
+                    id: toggleKey; objectName: "toggleKey"
+                    label: qsTr("Show / hide"); text: win.initial.toggleKey
+                }
             }
         }
         Line { Layout.topMargin: 8 }
@@ -401,9 +451,11 @@ ApplicationWindow {
             objectName: "notice"
             Layout.fillWidth: true
             Layout.topMargin: 8
-            visible: win.invalid || win.failed || backend.s.configError
+            visible: win.invalid || win.badKeys || win.conflict || win.failed || backend.s.configError
             color: win.ink
             text: win.invalid ? qsTr("Enter each color as #RRGGBB.")
+                : win.badKeys ? qsTr("Enter two different shortcuts with a modifier and a letter, digit or F1–F24.")
+                : win.conflict ? qsTr("This shortcut is already in use by Hyprland.")
                 : win.failed ? qsTr("Could not save. Check file permissions.") : qsTr("Invalid settings")
         }
         RowLayout {

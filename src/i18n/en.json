@@ -14,10 +14,12 @@
   "Desktop hover": "Desktop hover",
   "Edge glow": "Edge glow",
   "Enter each color as #RRGGBB.": "Enter each color as #RRGGBB.",
+  "Enter two different shortcuts with a modifier and a letter, digit or F1–F24.": "Enter two different shortcuts with a modifier and a letter, digit or F1–F24.",
   "Expand / collapse": "Expand / collapse",
   "Expand on hover": "Expand on hover",
   "Fetch covers from addresses supplied by the player.": "Fetch covers from addresses supplied by the player.",
   "Invalid settings": "Invalid settings",
+  "Keyboard shortcuts": "Keyboard shortcuts",
   "Liquid Glass": "Liquid Glass",
   "Manual": "Manual",
   "Modern": "Modern",
@@ -47,5 +49,7 @@
   "Style": "Style",
   "System audio": "System audio",
   "Text": "Text",
-  "Track position": "Track position"
+  "This shortcut is already in use by Hyprland.": "This shortcut is already in use by Hyprland.",
+  "Track position": "Track position",
+  "Type a combination, e.g. Super+Shift+M.": "Type a combination, e.g. Super+Shift+M."
 }

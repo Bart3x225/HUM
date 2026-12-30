@@ -333,6 +333,40 @@ private slots:
         QCOMPARE(ui.prefs.cfg["sensitivity"].toInt(), 250);
     }
 
+    void shortcutSettings()
+    {
+        Scene ui("Settings");
+        QVERIFY(ui.window);
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        auto *expand = ui.item("expandKey");
+        auto *toggle = ui.item("toggleKey");
+        QVERIFY(expand && toggle);
+        QCOMPARE(expand->property("text").toString(), "SUPER+SHIFT+M");
+        QCOMPARE(toggle->property("text").toString(), "SUPER+SHIFT+CTRL+M");
+        ui.language("pl");
+        toggle->forceActiveFocus();
+        ui.capture("bindings-pl");
+        for (auto bad : {"shift+super+m", "M", "SUPER+M;bad", "SUPER+SUPER+F1", "SUPER+F25"}) {
+            toggle->setProperty("text", bad);
+            ui.click("apply");
+            QVERIFY(ui.item("notice")->isVisible());
+            QCOMPARE(ui.prefs.cfg["toggleKey"].toString(), "SUPER+SHIFT+CTRL+M");
+        }
+        ui.prefs.readBindings({QJsonObject{{"key", "m"}, {"modmask", 64}, {"description", "Minimize"}},
+                               QJsonObject{{"key", "M"}, {"modmask", 65}, {"description", "HuM: menu"}}});
+        toggle->setProperty("text", "Super+M");
+        ui.click("apply");
+        QVERIFY(ui.item("notice")->isVisible());
+        QCOMPARE(ui.prefs.cfg["toggleKey"].toString(), "SUPER+SHIFT+CTRL+M");
+        QSignalSpy reload(&ui.prefs, &Prefs::shortcutsSaved);
+        toggle->setProperty("text", "control + super + F9");
+        ui.click("apply");
+        ui.prefs.load();
+        QCOMPARE(ui.prefs.cfg["toggleKey"].toString(), "SUPER+CTRL+F9");
+        QCOMPARE(reload.count(), 1);
+        ui.click("apply");
+        QCOMPARE(reload.count(), 1);
+    }
     void settingsSave()
     {
         Scene ui("Settings");

@@ -177,11 +177,15 @@ private slots:
         Prefs prefs(b, d.filePath("config.json"));
         auto legacy = prefs.cfg;
         legacy.remove("sensitivity");
+        legacy.remove("expandKey");
+        legacy.remove("toggleKey");
         legacy["opacity"] = 80;
         legacy["https"] = true;
         QVERIFY(write(prefs.path, QJsonDocument::fromVariant(legacy).toJson()));
         prefs.load();
         QCOMPARE(prefs.cfg["sensitivity"].toInt(), 150);
+        QCOMPARE(prefs.cfg["expandKey"].toString(), "SUPER+SHIFT+M");
+        QCOMPARE(prefs.cfg["toggleKey"].toString(), "SUPER+SHIFT+CTRL+M");
         QCOMPARE(prefs.cfg["opacity"].toInt(), 80);
         QVERIFY(prefs.cfg["https"].toBool());
         auto next = prefs.cfg;

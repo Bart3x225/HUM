@@ -103,6 +103,17 @@ int main(int argc, char* argv[])
     }
     const QString root = shot ? previewConfig->path() : QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
     Prefs prefs(backend, root + "/hum/config.json");
+    if (prefsOnly && !shot && !qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE")) {
+        auto *query = new QProcess(&prefs);
+        QObject::connect(query, &QProcess::finished, &prefs, [query, &prefs] {
+            prefs.readBindings(QJsonDocument::fromJson(query->readAllStandardOutput()).array());
+            query->deleteLater();
+        });
+        query->start("hyprctl", {"-j", "binds"});
+        QObject::connect(&prefs, &Prefs::shortcutsSaved, &app, [] {
+            QProcess::startDetached("hyprctl", {"reload"});
+        });
+    }
     std::unique_ptr<Art> art;
     std::unique_ptr<Players> players;
     std::unique_ptr<Audio> audio;

@@ -14,10 +14,12 @@
   "Desktop hover": "Tryb pulpitu",
   "Edge glow": "Poświata",
   "Enter each color as #RRGGBB.": "Podaj każdy kolor w formacie #RRGGBB.",
+  "Enter two different shortcuts with a modifier and a letter, digit or F1–F24.": "Podaj dwa różne skróty: Super, Ctrl lub Alt oraz litera, cyfra lub F1–F24.",
   "Expand / collapse": "Rozwiń / zwiń",
   "Expand on hover": "Rozwijaj po najechaniu",
   "Fetch covers from addresses supplied by the player.": "Pobieraj okładki z adresów podanych przez odtwarzacz.",
   "Invalid settings": "Błąd ustawień",
+  "Keyboard shortcuts": "Skróty klawiszowe",
   "Liquid Glass": "Szkło",
   "Manual": "Ręczna",
   "Modern": "Nowoczesny",
@@ -47,5 +49,7 @@
   "Style": "Styl",
   "System audio": "Dźwięk systemu",
   "Text": "Tekst",
-  "Track position": "Pozycja utworu"
+  "This shortcut is already in use by Hyprland.": "Ten skrót jest już zajęty w Hyprlandzie.",
+  "Track position": "Pozycja utworu",
+  "Type a combination, e.g. Super+Shift+M.": "Wpisz kombinację, np. Super+Shift+M."
 }

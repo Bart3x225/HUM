@@ -3,6 +3,7 @@
 #include <QtCore>
 class Prefs : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QStringList occupied READ occupied NOTIFY occupiedChanged)
     Q_PROPERTY(QVariantMap values READ values NOTIFY updated)
 public:
     Backend& b;
@@ -10,6 +11,7 @@ public:
     QFileSystemWatcher watch;
     const QVariantMap defaults { { "style", "rounded" }, { "palette", "cover" }, { "bg", "#191622" },
         { "fg", "#ffffff" }, { "accent", "#a78bfa" }, { "radius", 22 }, { "opacity", 95 }, { "sensitivity", 150 },
+        { "expandKey", "SUPER+SHIFT+M" }, { "toggleKey", "SUPER+SHIFT+CTRL+M" },
         { "motion", true }, { "hover", false }, { "https", false }, { "glow", true } };
     QVariantMap cfg = defaults;
     QVariantMap values() const { return cfg; }
@@ -28,9 +30,54 @@ public:
         else if (!save(defaults))
             b.put("configError", true);
     }
+    Q_INVOKABLE QString chord(QString input) const
+    {
+        auto parts = input.toUpper().split('+');
+        if (parts.size() < 2 || parts.size() > 5)
+            return {};
+        auto key = parts.takeLast().trimmed();
+        static const QRegularExpression allowed("^([A-Z0-9]|F([1-9]|1[0-9]|2[0-4]))$");
+        if (!allowed.match(key).hasMatch())
+            return {};
+        for (auto &part : parts) {
+            part = part.trimmed();
+            if (part == "CONTROL") part = "CTRL";
+        }
+        QStringList result;
+        for (auto mod : {"SUPER", "SHIFT", "CTRL", "ALT"})
+            if (parts.removeOne(mod)) result << mod;
+        if (!parts.isEmpty() || result == QStringList{"SHIFT"})
+            return {};
+        return (result << key).join('+');
+    }
+    QStringList taken;
+    QStringList occupied() const { return taken; }
+    void readBindings(const QJsonArray &bindings)
+    {
+        taken.clear();
+        for (const auto &item : bindings) {
+            auto bind = item.toObject();
+            auto name = bind["description"].toString();
+            if (name.startsWith("HuM:") || !bind["submap"].toString().isEmpty()) continue;
+            const int mask = bind["modmask"].toInt();
+            if (mask & ~(64 | 1 | 4 | 8)) continue;
+            QStringList parts;
+            if (mask & 64) parts << "SUPER";
+            if (mask & 1) parts << "SHIFT";
+            if (mask & 4) parts << "CTRL";
+            if (mask & 8) parts << "ALT";
+            auto combo = chord((parts << bind["key"].toString()).join('+'));
+            if (combo.isEmpty() || (combo == defaults["expandKey"] && name == "OmaSpotify")) continue;
+            taken << combo;
+        }
+        emit occupiedChanged();
+    }
     bool valid(const QVariantMap& c) const
     {
         if (c.keys() != defaults.keys())
+            return false;
+        auto expand = c["expandKey"].toString(), toggle = c["toggleKey"].toString();
+        if (expand.isEmpty() || toggle.isEmpty() || expand == toggle || chord(expand) != expand || chord(toggle) != toggle)
             return false;
         if (!QStringList { "sharp", "modern", "rounded", "glass", "custom" }.contains(c["style"].toString()) || !QStringList { "cover", "omarchy", "manual" }.contains(c["palette"].toString()))
             return false;
@@ -76,13 +123,16 @@ public:
             return;
         }
         auto data = QJsonDocument::fromJson(f.readAll()).object().toVariantMap();
-        if (!data.contains("sensitivity"))
-            data.insert("sensitivity", defaults.value("sensitivity"));
+        for (auto key : {"sensitivity", "expandKey", "toggleKey"})
+            if (!data.contains(key)) data.insert(key, defaults.value(key));
         apply(data);
     }
     Q_INVOKABLE bool save(QVariantMap c)
     {
         if (!valid(c) || QFileInfo(path).isSymLink())
+            return false;
+        bool changed = c["expandKey"] != cfg["expandKey"] || c["toggleKey"] != cfg["toggleKey"];
+        if (changed && (taken.contains(c["expandKey"].toString()) || taken.contains(c["toggleKey"].toString())))
             return false;
         QSaveFile f(path);
         f.setDirectWriteFallback(false);
@@ -90,8 +140,11 @@ public:
         if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size() || !f.commit())
             return false;
         apply(c);
+        if (changed) emit shortcutsSaved();
         return true;
     }
 signals:
     void updated();
+    void occupiedChanged();
+    void shortcutsSaved();
 };
