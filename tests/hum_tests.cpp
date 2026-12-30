@@ -14,6 +14,8 @@
 #include <QtTest>
 
 #include "backend.h"
+#include "prefs.h"
+#include "remote.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -167,13 +169,89 @@ class HuMTests : public QObject {
     Q_OBJECT
 
 private slots:
-    void initTestCase() { QQuickStyle::setStyle("Material"); }
 
-    void primaryActionCounts() {
-        Backend backend;
-        backend.primaryAction();
-        QCOMPARE(backend.count(), 1);
+    void fileUpdatesPreserveGameMode()
+    {
+        QTemporaryDir d;
+        Backend b;
+        Prefs p(b, d.filePath("config.json"));
+        auto c = p.cfg;
+        c["hover"] = true;
+        QVERIFY(p.save(c));
+        b.command("safe");
+        c["style"] = "glass";
+        QSaveFile f(p.path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        QVERIFY(f.write(QJsonDocument::fromVariant(c).toJson()) > 0);
+        QVERIFY(f.commit());
+        QTRY_COMPARE(p.cfg["style"].toString(), "glass");
+        QVERIFY(!b.data["hover"].toBool());
+        c["accent"] = "#112233\n";
+        QVERIFY(!p.save(c));
     }
+    void configRejectsNonRegularFile()
+    {
+        QTemporaryDir d;
+        Backend b;
+        Prefs p(b, d.filePath("config.json"));
+        QVERIFY(QFile::link(p.path, d.filePath("link")));
+        // A symlink to a normal config is readable; never replace the symlink on save.
+        Prefs linked(b, d.filePath("link"));
+        auto c = linked.cfg;
+        c["style"] = "sharp";
+        QVERIFY(!linked.save(c));
+        QVERIFY(QFileInfo(linked.path).isSymLink());
+    }
+    void ipcCommands()
+    {
+        Backend b;
+        Remote r(b);
+        QVERIFY(!r.Send("launch-shell"));
+        QCOMPARE(b.data["mode"].toString(), "hidden");
+        QVERIFY(r.Send("toggle"));
+        QVERIFY(r.Send("expand"));
+        QCOMPARE(b.data["mode"].toString(), "pinned");
+        QVERIFY(r.Send("safe"));
+        QCOMPARE(b.data["mode"].toString(), "compact");
+    }
+    void atomicPrefs()
+    {
+        QTemporaryDir d;
+        Backend b;
+        Prefs p(b, d.filePath("config.json"));
+        QCOMPARE(p.cfg["style"].toString(), "rounded");
+        auto c = p.cfg;
+        c["hover"] = true;
+        QVERIFY(p.save(c));
+        b.command("toggle");
+        b.command("enter");
+        QCOMPARE(b.data["mode"].toString(), "hover");
+        b.command("leave");
+        QCOMPARE(b.data["mode"].toString(), "compact");
+        c["style"] = "unknown";
+        QVERIFY(!p.save(c));
+        QVERIFY(write(p.path, "{"));
+        QTRY_VERIFY(b.data["configError"].toBool());
+        QCOMPARE(p.cfg["style"].toString(), "rounded");
+    }
+    void safeMode()
+    {
+        Backend b;
+        QVERIFY(b.metaObject()->indexOfMethod("command(QString)") >= 0);
+        auto send = [&](QString c) { QMetaObject::invokeMethod(&b, "command", Q_ARG(QString, c)); };
+        auto state = [&] { return b.property("s").toMap(); };
+        send("toggle");
+        send("enter");
+        QCOMPARE(state()["mode"].toString(), "compact");
+        send("expand");
+        QCOMPARE(state()["mode"].toString(), "pinned");
+        send("safe");
+        QCOMPARE(state()["mode"].toString(), "compact");
+        QVERIFY(!state()["hover"].toBool());
+        send("toggle");
+        QCOMPARE(state()["mode"].toString(), "hidden");
+    }
+    void initTestCase() { QQuickStyle::setStyle("Material"); }
 
     void themeFallsBack() {
         QTemporaryDir dir;
@@ -360,56 +438,6 @@ private slots:
             }
         }
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
-    }
-
-    void windowLoadsAndAnswersTheKeyboard() {
-        // A temp language and theme, so the test never depends on the desktop's.
-        QTemporaryDir dir;
-        Translator translator(dir.path() + "/language");
-        QCoreApplication::installTranslator(&translator);
-        Theme theme(dir.path());
-        Backend backend;
-
-        QQmlApplicationEngine engine;
-        QStringList warnings;
-        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
-            for (const auto &error : errors)
-                warnings << error.toString();
-        });
-        engine.rootContext()->setContextProperty("translator", &translator);
-        engine.rootContext()->setContextProperty("theme", &theme);
-        engine.rootContext()->setContextProperty("backend", &backend);
-        engine.load(QUrl("qrc:/Main.qml"));
-        QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-        QVERIFY(window);
-        QVERIFY(QTest::qWaitForWindowExposed(window));
-        window->requestActivate();
-        QVERIFY(QTest::qWaitForWindowActive(window));
-
-        auto *count = item(window->contentItem(), "count");
-        QVERIFY(count);
-        QTest::keyClick(window, Qt::Key_Space);
-        QCOMPARE(count->property("text").toString(), QString("1 press"));
-        QTest::keyClick(window, Qt::Key_Space);
-        QCOMPARE(count->property("text").toString(), QString("2 presses"));
-        QCOMPARE(backend.count(), 2);
-
-        // The caption reads on the accent: black on the fallback yellow.
-        auto *button = item(window->contentItem(), "countButton");
-        QVERIFY(button);
-        QCOMPARE(button->property("contentItem").value<QQuickItem *>()->property("color").value<QColor>(),
-                 theme.accentForeground());
-
-        auto *help = window->findChild<QObject *>("help");
-        QTest::keyClick(window, '?');
-        QTRY_VERIFY(help->property("opened").toBool());
-        // A Material popup animates out: `opened` drops at once, `visible` after.
-        QTest::keyClick(window, Qt::Key_Escape);
-        QTRY_VERIFY(!help->property("visible").toBool());
-
-        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
-        QCoreApplication::removeTranslator(&translator);
     }
 };
 

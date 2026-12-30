@@ -1,111 +1,86 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
-import QtQuick.Layouts
 
 ApplicationWindow {
     id: win
-    width: 960
-    height: 680
-    minimumWidth: 640
-    minimumHeight: 460
-    visible: true
     title: "HuM"
-    color: theme.background
+    visible: false
+    color: "transparent"
+    width: 352
+    height: 176
 
+    readonly property var s: backend.s
+    readonly property bool openPanel: s.mode === "pinned" || s.mode === "hover"
     Material.theme: theme.light ? Material.Light : Material.Dark
-    Material.accent: theme.accent
-    Material.background: theme.background
-    Material.foreground: theme.foreground
+    Material.background: card.base
+    Material.foreground: card.ink
+    Material.accent: card.accent
 
-    readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
-
-    Shortcut { sequence: "?"; onActivated: help.opened ? help.close() : help.open() }
-    Shortcut { sequence: "Q"; onActivated: Qt.quit() }
-    Shortcut { sequence: "Space"; onActivated: backend.primaryAction() }
-
-    // Right-to-left languages mirror the window; the Translator sets the
-    // application's layout direction.
-    Item {
-        anchors.fill: parent
-        LayoutMirroring.enabled: win.rightToLeft
-        LayoutMirroring.childrenInherit: true
-
-        // The app's one job goes here.
-        ColumnLayout {
-            anchors.centerIn: parent
-            spacing: 24
-
-            Label {
-                objectName: "count"
-                Layout.alignment: Qt.AlignHCenter
-                text: qsTr("%Ln presses", "", backend.count)
-                font.pixelSize: 32
-            }
-
-            Button {
-                id: countButton
-                objectName: "countButton"
-                Layout.alignment: Qt.AlignHCenter
-                text: qsTr("Count")
-                highlighted: true
-                // Material.roundedScale isn't inherited, and takes a binding,
-                // not a literal number.
-                Material.roundedScale: theme.radius
-                focusPolicy: Qt.NoFocus
-                onClicked: backend.primaryAction()
-                // A highlighted button colors its caption by Material's own
-                // rule, not Material.foreground, so it can't read on every accent.
-                contentItem: Label {
-                    text: countButton.text
-                    font: countButton.font
-                    color: theme.accentForeground
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-            }
-        }
+    Timer {
+        interval: 180
+        running: win.s.hover && win.s.mode === "compact" && pointer.hovered
+        onTriggered: backend.command("enter")
+    }
+    Timer {
+        interval: 350
+        running: win.s.mode === "hover" && !pointer.hovered && !drag.pressed
+        onTriggered: backend.command("leave")
     }
 
-    Popup {
-        id: help
-        objectName: "help"
-        anchors.centerIn: Overlay.overlay
-        modal: true
-        focus: true
-        padding: 24
-        background: Rectangle {
-            color: theme.background
-            border.color: theme.colors.selection
-            radius: theme.radius
+    // Only the content moves. The native adapter owns visibility and input.
+    HudCard {
+        id: card
+        objectName: "card"
+        x: 16
+        y: 16 + (win.openPanel ? 0 : win.s.offset || 0)
+        height: win.openPanel ? 144 : 64
+        opacity: win.s.mode === "hidden" ? 0 : 1
+        scale: (0.965 + 0.035 * opacity) * (1 + 0.025 * pulse)
+        cfg: win.s.cfg
+        media: win.s.media
+        art: win.s.art
+        logo: win.s.logo || ""
+        frame: win.s.frame
+        errorText: win.s.configError ? qsTr("Invalid settings")
+                 : win.s.audioError ? qsTr("No audio monitor")
+                 : win.s.controlError ? qsTr("Control unavailable") : ""
+
+        hint: controls.hint
+        HoverHandler {
+            id: pointer
+            enabled: win.s.hover && win.s.mode !== "hidden"
         }
-
-        ColumnLayout {
-            spacing: 8
-            // A popup is not an Item and doesn't inherit the window's
-            // mirroring, so its content opts in.
-            LayoutMirroring.enabled: win.rightToLeft
-            LayoutMirroring.childrenInherit: true
-
-            Repeater {
-                model: [
-                    { keys: "Space", action: qsTr("Count one more") },
-                    { keys: "?", action: qsTr("Show or hide the shortcuts") },
-                    { keys: "Q", action: qsTr("Quit") }
-                ]
-                delegate: RowLayout {
-                    required property var modelData
-                    spacing: 24
-
-                    Label {
-                        Layout.preferredWidth: 64
-                        text: modelData.keys
-                        color: theme.accent
-                        font.bold: true
-                    }
-                    Label { text: modelData.action }
-                }
+        MouseArea {
+            id: drag
+            width: parent.width
+            height: 64
+            enabled: win.openPanel
+            preventStealing: true
+            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+            property point origin
+            onPressed: mouse => { origin = Qt.point(mouse.x, mouse.y) }
+            onPositionChanged: mouse => {
+                // The native surface moves with the pointer, keeping the press point fixed locally.
+                if (pressed) backend.moveBy(Math.round(mouse.x - origin.x), Math.round(mouse.y - origin.y), false)
             }
+            onReleased: backend.moveBy(0, 0, true)
+            onCanceled: backend.moveBy(0, 0, true)
         }
+        HudControls {
+            id: controls
+            objectName: "controls"
+            hud: card
+            y: 63
+            opacity: win.openPanel && card.height >= 135 ? 1 : 0
+            enabled: win.openPanel && opacity > 0.9
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: card.motion ? 90 : 0 } }
+        }
+
+        Behavior on height { NumberAnimation { duration: card.motion ? 185 : 0; easing.type: Easing.OutCubic } }
+        Behavior on y { NumberAnimation { duration: card.motion ? 185 : 0; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: card.motion ? 125 : 0 } }
+        Behavior on scale { NumberAnimation { duration: card.motion ? 54 : 0; easing.type: Easing.OutQuad } }
     }
 }

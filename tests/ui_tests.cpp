@@ -1,0 +1,453 @@
+#include "backend.h"
+#include "prefs.h"
+#include "theme.h"
+#include "translator.h"
+
+#include <QPainter>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQmlProperty>
+#include <QQuickItem>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QtTest>
+
+namespace {
+// Synthetic PNGs exercise the same data URLs as Art without a player or network.
+QString artwork(bool logo = false)
+{
+    QImage image(96, 96, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    QPainter p(&image);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(Qt::NoPen);
+    if (logo) {
+        p.setBrush(QColor("#51dfaa"));
+        p.drawEllipse(0, 0, 96, 96);
+        p.setBrush(QColor("#10242c"));
+        p.drawPolygon(QPolygon({{34, 20}, {77, 48}, {34, 76}}));
+    } else {
+        QLinearGradient sky(0, 0, 0, 90);
+        sky.setColorAt(0, QColor("#653881"));
+        sky.setColorAt(1, QColor("#ff9661"));
+        p.fillRect(image.rect(), sky);
+        p.setBrush(QColor("#ffd9a8"));
+        p.drawEllipse(38, 17, 44, 44);
+        p.setBrush(QColor("#36244c"));
+        p.drawPolygon(QPolygon({{0, 36}, {45, 70}, {96, 44}, {96, 96}, {0, 96}}));
+    }
+    p.end();
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG");
+    return "data:image/png;base64," + QString::fromLatin1(bytes.toBase64());
+}
+
+struct Scene {
+    QTemporaryDir dir;
+    Theme theme {dir.path()};
+    Translator translator {dir.filePath("language")};
+    Backend backend;
+    Prefs prefs {backend, dir.filePath("hum/config.json")};
+    QStringList warnings;
+    QQmlApplicationEngine engine;
+    QQuickWindow *window = nullptr;
+
+    explicit Scene(QString file = "Main")
+    {
+        qApp->installTranslator(&translator);
+        QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
+        QObject::connect(&engine, &QQmlEngine::warnings, &engine, [this](const QList<QQmlError> &list) {
+            for (const auto &error : list)
+                warnings << error.toString();
+        });
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("prefs", &prefs);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.load(QUrl("qrc:/" + file + ".qml"));
+        window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+    }
+
+    ~Scene()
+    {
+        qApp->removeTranslator(&translator);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+
+    QQuickItem *item(const QString &name) { return window->findChild<QQuickItem *>(name); }
+
+    void click(QString name)
+    {
+        auto *button = item(name);
+        QVERIFY2(button, qPrintable(name));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+            button->mapToScene(button->boundingRect().center()).toPoint());
+    }
+
+    void language(QByteArray code)
+    {
+        QFile f(dir.filePath("language"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        QCOMPARE(f.write(code), code.size());
+        f.close();
+        QTRY_COMPARE(translator.language(), QString::fromLatin1(code));
+    }
+
+    void lightTheme()
+    {
+        QVERIFY(QDir(dir.path()).mkdir("theme"));
+        QFile f(dir.filePath("theme/colors.toml"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("background = #f4f4fa\nforeground = #383849\naccent = #6344bf\n");
+        f.close();
+        QTRY_VERIFY(theme.light());
+    }
+
+    void populate()
+    {
+        backend.put("media", QVariantMap {{"title", "Night Crossing"}, {"artist", "Low Tide"},
+            {"desktop", "Studio"}, {"play", true}, {"prev", true}, {"next", true}, {"volume", .57}});
+        backend.put("art", QVariantMap {{"image", artwork()}, {"tint", QColor("#bc70af")}});
+        backend.put("logo", artwork(true));
+        backend.put("frame", QVariantMap {{"bars", QVariantList {.18, .38, .77, .44, .68, 1., .49, .24, .6, .35, .18, .08}}});
+    }
+
+    void capture(QString name)
+    {
+        if (qEnvironmentVariableIsEmpty("HUM_UI_SHOTS"))
+            return;
+        QTest::qWait(350);
+        QVERIFY(window->grabWindow().save(qEnvironmentVariable("HUM_UI_SHOTS") + "/" + name + ".png"));
+    }
+};
+}
+
+class UiTests : public QObject {
+    Q_OBJECT
+private slots:
+    void initTestCase() { QQuickStyle::setStyle("Material"); }
+
+    void compactCard()
+    {
+        Scene ui;
+        QVERIFY(ui.window);
+        auto *card = ui.item("card");
+        QVERIFY(card);
+        QVERIFY(!ui.window->isVisible());
+        QCOMPARE(ui.window->size(), QSize(352, 176));
+        ui.backend.command("toggle");
+        ui.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        QTRY_COMPARE(card->opacity(), 1.0);
+        QCOMPARE(card->size(), QSizeF(320, 64));
+        auto *title = ui.item("track");
+        QVERIFY(title);
+        QCOMPARE(title->property("text").toString(), "System audio");
+        ui.capture("idle");
+        ui.populate();
+        QCOMPARE(title->property("text").toString(), "Night Crossing");
+        auto *cover = ui.item("artwork");
+        auto *badge = ui.item("badge");
+        QVERIFY(cover && badge);
+        QTRY_VERIFY(cover->isVisible() && badge->isVisible());
+        auto coverColor = [&] {
+            auto image = ui.window->grabWindow();
+            return image.pixelColor(QPoint(53, 42) * ui.window->devicePixelRatio());
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(coverColor().red() > 225 && coverColor().green() > 180, 1000);
+        ui.capture("compact");
+        const auto frame = ui.window->grabWindow();
+        QVERIFY(!frame.isNull());
+        QCOMPARE(frame.pixelColor(0, 0).alpha(), 0);
+        ui.backend.put("offset", 80);
+        QTRY_COMPARE(card->y(), 96.0);
+        ui.backend.command("expand");
+        QTRY_COMPARE(card->height(), 144.0);
+        QTRY_COMPARE(card->y(), 16.0);
+        ui.backend.put("frame", QVariantMap {{"pulse", 1.0}, {"bars", QVariantList {1.0}}});
+        QTRY_VERIFY(card->scale() > 1.02 && card->scale() <= 1.025);
+        auto cfg = ui.prefs.cfg;
+        cfg["motion"] = false;
+        cfg["palette"] = "manual";
+        cfg["style"] = "custom";
+        cfg["radius"] = 7;
+        QVERIFY(ui.prefs.save(cfg));
+        QTRY_COMPARE(card->scale(), 1.0);
+        auto *surface = ui.item("surface");
+        QVERIFY(surface);
+        QCOMPARE(surface->property("radius").toInt(), 7);
+        ui.backend.put("art", QVariantMap{});
+        QTRY_COMPARE(surface->property("color").value<QColor>(), QColor(cfg["bg"].toString()));
+        QVERIFY(!cover->isVisible());
+        QVERIFY(badge->isVisible()); // Without cover art the source logo takes its place.
+        QCOMPARE(badge->width(), 44.0);
+        auto *bars = ui.item("spectrum");
+        QVERIFY(bars && !bars->childItems().isEmpty());
+        QVERIFY(bars->childItems().first()->height() > 30);
+        ui.backend.put("media", QVariantMap {{"title", "<b>" + QString(500, 'x') + "</b>"}});
+        QTRY_VERIFY(title->property("truncated").toBool());
+        ui.backend.put("audioError", true);
+        QVERIFY(ui.item("artist"));
+        QCOMPARE(ui.item("artist")->property("text").toString(), "No audio monitor");
+        ui.backend.command("toggle");
+        QTRY_COMPARE(card->opacity(), 0.0);
+    }
+
+    void panelClick()
+    {
+        Scene ui;
+        QVERIFY(ui.window);
+        ui.populate();
+        ui.backend.command("expand");
+        ui.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        auto *play = ui.item("play");
+        QVERIFY(play);
+        QTRY_VERIFY(play->isEnabled());
+        ui.capture("expanded");
+        QSignalSpy actions(&ui.backend, &Backend::action);
+        for (auto cmd : {"prev", "play", "next", "screen", "settings", "quieter", "louder", "sys-", "sys+"}) {
+            ui.click(cmd);
+            QCOMPARE(actions.size(), 1);
+            QCOMPARE(actions.takeFirst().first().toString(), cmd);
+        }
+        ui.backend.put("media", QVariantMap {{"volume", -1}});
+        for (auto cmd : {"prev", "play", "next", "quieter", "louder"}) {
+            QVERIFY(!ui.item(cmd)->isEnabled());
+            ui.click(cmd);
+        }
+        QVERIFY(actions.isEmpty());
+        ui.click("sys+");
+        QCOMPARE(actions.size(), 1);
+        ui.populate();
+        ui.click("safe");
+        QCOMPARE(ui.backend.data["mode"].toString(), "compact");
+        QVERIFY(!play->isEnabled());
+        ui.click("play");
+        QCOMPARE(actions.size(), 1);
+    }
+
+    void desktopHoverAndDrag()
+    {
+        Scene ui;
+        QVERIFY(ui.window);
+        ui.backend.command("toggle");
+        ui.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        auto mode = [&] { return ui.backend.data["mode"].toString(); };
+        QSignalSpy moved(&ui.backend, &Backend::moved);
+        QPoint inside(90, 50), outside(5, 5);
+        auto drag = [&] {
+            QTest::mousePress(ui.window, Qt::LeftButton, {}, inside);
+            QTest::mouseMove(ui.window, inside + QPoint(40, 4));
+            QTest::mouseRelease(ui.window, Qt::LeftButton, {}, inside + QPoint(40, 4));
+        };
+        QTest::mouseMove(ui.window, inside);
+        QTest::qWait(250);
+        drag();
+        QCOMPARE(mode(), "compact");
+        QVERIFY(moved.isEmpty());
+        QTest::mouseMove(ui.window, outside);
+        auto cfg = ui.prefs.cfg;
+        cfg["hover"] = true;
+        QVERIFY(ui.prefs.save(cfg));
+        QTest::mouseMove(ui.window, inside);
+        QTest::qWait(80);
+        QCOMPARE(mode(), "compact");
+        QTRY_COMPARE_WITH_TIMEOUT(mode(), "hover", 800);
+        QTRY_COMPARE(ui.item("card")->height(), 144.0);
+        drag();
+        QVERIFY(moved.size() >= 2);
+        QCOMPARE(moved.first().first().toInt(), 40);
+        QVERIFY(moved.last().last().toBool());
+        QTest::mouseMove(ui.window, outside);
+        QTest::qWait(130);
+        QCOMPARE(mode(), "hover");
+        QTRY_COMPARE_WITH_TIMEOUT(mode(), "compact", 800);
+        ui.backend.command("expand");
+        QTest::mouseMove(ui.window, inside);
+        QTest::mouseMove(ui.window, outside);
+        QTest::qWait(410);
+        QCOMPARE(mode(), "pinned");
+        ui.backend.command("safe");
+        QTest::mouseMove(ui.window, inside);
+        QTest::qWait(240);
+        QCOMPARE(mode(), "compact");
+    }
+
+    void liveThemeAndLanguage()
+    {
+        Scene ui;
+        QVERIFY(ui.window);
+        ui.backend.command("expand");
+        ui.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        ui.language("pl");
+        ui.lightTheme();
+        auto *track = ui.item("track");
+        QVERIFY(track);
+        QTRY_COMPARE(track->property("text").toString(), QString::fromUtf8("Dźwięk systemu"));
+        QTRY_COMPARE(track->property("color").value<QColor>(), ui.theme.foreground());
+        ui.capture("light-pl");
+        ui.populate();
+        auto media = ui.backend.data["media"].toMap();
+        media["playing"] = true;
+        media["volume"] = 1.0;
+        ui.backend.put("media", media);
+        ui.capture("playing-pl");
+        ui.language("ar");
+        QTRY_VERIFY(track->mapToScene({}).x() > ui.item("spectrum")->mapToScene({}).x());
+        ui.capture("expanded-rtl");
+    }
+
+    void settingsSave()
+    {
+        Scene ui("Settings");
+        QVERIFY(ui.window);
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        ui.capture("settings");
+        for (auto name : {"styleBox", "paletteBox", "bg", "fg", "accent", "radiusBox", "opacityBox",
+                          "motion", "glow", "hoverBox", "web", "save", "apply", "preview", "notice"})
+            QVERIFY2(ui.item(name), name);
+        QVERIFY(!ui.item("hoverBox")->property("checked").toBool());
+        QVERIFY(!ui.item("web")->property("checked").toBool());
+        ui.item("styleBox")->setProperty("currentIndex", 4);
+        ui.item("paletteBox")->setProperty("currentIndex", 2);
+        ui.item("radiusBox")->setProperty("value", 7);
+        ui.item("opacityBox")->setProperty("value", 86);
+        ui.item("bg")->setProperty("text", "#151124");
+        ui.item("hoverBox")->setProperty("checked", true);
+        QTRY_COMPARE(ui.item("preview")->property("curve").toInt(), 7);
+        QTRY_COMPARE(ui.item("preview")->property("base").value<QColor>(), QColor("#151124"));
+        QCOMPARE(ui.prefs.cfg["style"].toString(), "rounded");
+        ui.capture("custom");
+        ui.item("bg")->setProperty("text", "#gg0000");
+        ui.click("save");
+        QVERIFY(ui.window->isVisible());
+        QVERIFY(ui.item("notice")->isVisible());
+        ui.prefs.load();
+        QCOMPARE(ui.prefs.cfg["style"].toString(), "rounded");
+        ui.item("bg")->setProperty("text", "#151124");
+        ui.click("apply");
+        QVERIFY(ui.window->isVisible());
+        QCOMPARE(ui.prefs.cfg["style"].toString(), "custom");
+        QCOMPARE(ui.prefs.cfg["opacity"].toInt(), 86);
+        QCOMPARE(ui.prefs.cfg["radius"].toInt(), 7);
+        QCOMPARE(ui.prefs.cfg["bg"].toString(), "#151124");
+        QVERIFY(ui.backend.data["hover"].toBool());
+        ui.item("styleBox")->setProperty("currentIndex", 3);
+        ui.item("paletteBox")->setProperty("currentIndex", 1);
+        QTest::keyClick(ui.window, Qt::Key_S, Qt::ControlModifier);
+        QTRY_VERIFY(!ui.window->isVisible());
+        ui.prefs.load();
+        QCOMPARE(ui.prefs.cfg["style"].toString(), "glass");
+        QCOMPARE(ui.prefs.cfg["palette"].toString(), "omarchy");
+    }
+
+    void settingsCancel()
+    {
+        Scene ui("Settings");
+        QVERIFY(ui.window);
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        ui.language("da");
+        ui.lightTheme();
+        QVERIFY(ui.item("save"));
+        QCOMPARE(ui.item("save")->property("text").toString(), "Gem");
+        QCOMPARE(ui.item("styleBox")->property("currentIndex").toInt(), 2);
+        ui.click("hoverBox");
+        QVERIFY(ui.item("hoverBox")->property("checked").toBool());
+        ui.capture("settings-da");
+        ui.language("pl");
+        ui.window->resize(ui.window->minimumSize());
+        ui.capture("settings-small-pl");
+        auto *web = ui.item("web");
+        auto *scroll = ui.item("settingsScroll");
+        QVERIFY(web && scroll);
+        auto *bar = QQmlProperty(scroll, "ScrollBar.vertical", qmlContext(scroll)).read().value<QQuickItem *>();
+        QVERIFY(bar);
+        QTRY_VERIFY_WITH_TIMEOUT(bar->height() >= scroll->height() - 1, 500);
+        QVERIFY(bar->mapToItem(scroll, QPointF()).x() >= scroll->width() - 14);
+        ui.item("styleBox")->forceActiveFocus(Qt::TabFocusReason);
+        for (int i = 0; i < 12 && !web->hasActiveFocus(); ++i)
+            QTest::keyClick(ui.window, Qt::Key_Tab);
+        QVERIFY(web->hasActiveFocus());
+        QTRY_VERIFY_WITH_TIMEOUT(web->mapToItem(scroll, {0, web->height()}).y() <= scroll->height() + 1, 600);
+        ui.capture("settings-bottom-pl");
+        ui.language("ar");
+        ui.capture("settings-rtl");
+        QTest::keyClick(ui.window, Qt::Key_Escape);
+        QTRY_VERIFY(!ui.window->isVisible());
+        QVERIFY(!ui.prefs.cfg["hover"].toBool());
+    }
+
+    void settingsKeyboard()
+    {
+        Scene ui("Settings");
+        QVERIFY(ui.window);
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        auto *choice = ui.item("styleBox");
+        QVERIFY(choice);
+        QTest::qWait(100);
+        const QImage page = ui.window->grabWindow();
+        ui.click("styleBox");
+        ui.capture("style-menu");
+        QTest::qWait(220);
+        // An opaque menu must hide the accent track of the slider underneath it.
+        auto *slider = ui.item("opacityBox");
+        QVERIFY(slider);
+        const auto track = slider->mapToScene({30, slider->height() / 2}).toPoint();
+        const QImage menu = ui.window->grabWindow();
+        const auto pixel = track * ui.window->devicePixelRatio();
+        QVERIFY(menu.pixelColor(pixel) != page.pixelColor(pixel));
+        QTest::keyClick(ui.window, Qt::Key_End);
+        QTest::keyClick(ui.window, Qt::Key_Return);
+        QTRY_COMPARE(choice->property("currentIndex").toInt(), 4);
+        ui.language("pl");
+        QCOMPARE(choice->property("currentIndex").toInt(), 4);
+        ui.click("paletteBox");
+        ui.capture("palette-menu");
+        QTest::keyClick(ui.window, Qt::Key_End);
+        QTest::keyClick(ui.window, Qt::Key_Return);
+        auto *bg = ui.item("bg");
+        QVERIFY(bg);
+        QTRY_VERIFY(bg->isVisible());
+        QTest::qWait(250);
+        ui.click("bg");
+        QTest::keyClick(ui.window, Qt::Key_A, Qt::ControlModifier);
+        for (char c : QByteArray("#525161"))
+            QTest::keyClick(ui.window, c);
+        QCOMPARE(bg->property("text").toString(), "#525161");
+        ui.capture("custom-pl");
+        ui.click("save");
+        QTRY_VERIFY(!ui.window->isVisible());
+        QCOMPARE(ui.prefs.cfg["bg"].toString(), "#525161");
+    }
+
+    void hoverLabelTracksPlayback()
+    {
+        Scene ui;
+        QVERIFY(ui.window);
+        ui.populate();
+        ui.backend.command("expand");
+        ui.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        auto *play = ui.item("play");
+        auto *artist = ui.item("artist");
+        QVERIFY(play && artist);
+        QTRY_VERIFY(play->isEnabled());
+        QTest::mouseMove(ui.window, play->mapToScene(play->boundingRect().center()).toPoint());
+        QTRY_COMPARE_WITH_TIMEOUT(artist->property("text").toString(), "Play", 900);
+        ui.click("play");
+        auto media = ui.backend.data["media"].toMap();
+        media["playing"] = true;
+        ui.backend.put("media", media);
+        QTRY_COMPARE_WITH_TIMEOUT(artist->property("text").toString(), "Pause", 900);
+        QTest::mouseMove(ui.window, {12, 12});
+        QTRY_COMPARE(artist->property("text").toString(), "Low Tide");
+    }
+};
+
+QTEST_MAIN(UiTests)
+#include "ui_tests.moc"

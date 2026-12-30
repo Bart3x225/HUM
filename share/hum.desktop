@@ -1,9 +1,17 @@
 [Desktop Entry]
 Type=Application
 Name=HuM
-Comment=One line on what it does
-Exec=hum %f
+Name[pl]=HuM
+Comment=Heads up music
+Comment[pl]=Muzyka nad oknami
+Exec=hum toggle
 Icon=hum
 Terminal=false
-Categories=Utility;
+Categories=AudioVideo;Audio;
 StartupWMClass=hum
+Actions=Settings;
+
+[Desktop Action Settings]
+Name=Settings
+Name[pl]=Ustawienia
+Exec=hum settings
