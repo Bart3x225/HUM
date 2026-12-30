@@ -170,6 +170,36 @@ class HuMTests : public QObject {
 
 private slots:
 
+    void artworkDefaultAndOptOut()
+    {
+        QTemporaryDir d;
+        QVERIFY(d.isValid());
+        const QString file = d.filePath("config.json");
+        {
+            Backend b;
+            Prefs fresh(b, file);
+            fresh.load();
+            QVERIFY(fresh.cfg.value("https").toBool());
+            auto settings = fresh.cfg;
+            settings["https"] = false;
+            QVERIFY(fresh.save(settings));
+        }
+        Backend b;
+        Prefs reopened(b, file);
+        QVERIFY(!reopened.cfg.value("https").toBool());
+    }
+
+    void invalidExistingConfigDoesNotEnableDownloads()
+    {
+        QTemporaryDir d;
+        Backend b;
+        const auto file = d.filePath("config.json");
+        QVERIFY(write(file, R"({"https":false,"style":"invalid"})"));
+        Prefs prefs(b, file);
+        QVERIFY(b.data["configError"].toBool());
+        QVERIFY(!b.data["cfg"].toMap().value("https").toBool());
+    }
+
     void legacySpectrumSettings()
     {
         QTemporaryDir d;

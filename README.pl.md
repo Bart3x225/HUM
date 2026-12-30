@@ -56,7 +56,7 @@ W **Ustawienia → Pasma pulsu** wybierz dowolne z 12 pasm lub użyj przycisków
 
 ## Pliki i prywatność
 
-Ustawienia: `$XDG_CONFIG_HOME/hum/config.json` (domyślnie `~/.config/hum/config.json`), pozycje: `~/.local/state/hum/position.ini`. Zdalne okładki są domyślnie wyłączone. Po włączeniu opcji **Zezwól na okładki HTTPS** HuM pobiera obrazy z adresów podanych przez odtwarzacz. Serwer okładek zobaczy Twój adres IP.
+Ustawienia: `$XDG_CONFIG_HOME/hum/config.json` (domyślnie `~/.config/hum/config.json`), pozycje: `~/.local/state/hum/position.ini`. Opcja **Zezwól na okładki HTTPS** jest domyślnie włączona w nowych instalacjach. HuM pobiera obrazy z adresów podanych przez odtwarzacz, więc serwer okładek widzi Twój adres IP. Wyłącz tę opcję, aby korzystać tylko z lokalnych okładek. Aktualizacje zachowują Twój wybór.
 
 ## Test w trybie pełnoekranowym
 

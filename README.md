@@ -50,7 +50,7 @@ Open `hum settings`. Choose a style and use colors from the cover, your Omarchy 
 - **Pulse bands** selects which bars trigger the card's pulse and glow. Choose **Bass** (bands 1–3, the default), **All**, **None** or individual bars. Hover over a bar to see its frequency range.
 - **Pulse sensitivity** changes the trigger threshold and pulse strength independently of bar height (50–300%, default 100%).
 
-Click **Apply** to keep editing, **Ctrl+S** to save and close, or **Esc** to discard unapplied edits. Remote covers are off by default. Enabling **Allow HTTPS artwork** lets HuM request images from URLs supplied by your player, revealing your IP address to the image host.
+Click **Apply** to keep editing, **Ctrl+S** to save and close, or **Esc** to discard unapplied edits. **Allow HTTPS artwork** is on by default for new installations. HuM requests covers from URLs supplied by your player, so the image host can see your IP address. Turn this option off to use local artwork only. Updates preserve your choice.
 
 Settings live in `$XDG_CONFIG_HOME/hum/config.json` (default `~/.config/hum/config.json`). `pulseBands` is a 12-bit mask from 0 to 4095, with bit 0 for the first bar. `pulseSensitivity` and `sensitivity` are separate. Per-monitor positions default to `~/.local/state/hum/position.ini`.
 

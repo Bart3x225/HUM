@@ -13,7 +13,7 @@ public:
         { "fg", "#ffffff" }, { "accent", "#a78bfa" }, { "radius", 22 }, { "opacity", 95 }, { "sensitivity", 150 },
         { "pulseBands", 7 }, { "pulseSensitivity", 100 },
         { "expandKey", "SUPER+SHIFT+M" }, { "toggleKey", "SUPER+SHIFT+CTRL+M" },
-        { "motion", true }, { "hover", false }, { "https", false }, { "glow", true } };
+        { "motion", true }, { "hover", false }, { "https", true }, { "glow", true } };
     QVariantMap cfg = defaults;
     QVariantMap values() const { return cfg; }
     Prefs(Backend& owner, QString file)
@@ -25,7 +25,10 @@ public:
         watch.addPath(dir);
         connect(&watch, &QFileSystemWatcher::directoryChanged, this, &Prefs::load);
         connect(&watch, &QFileSystemWatcher::fileChanged, this, &Prefs::load);
-        apply(defaults);
+        // An unreadable existing file may contain an explicit opt-out.
+        auto fallback = defaults;
+        fallback["https"] = false;
+        apply(fallback);
         if (QFile::exists(path))
             load();
         else if (!save(defaults))

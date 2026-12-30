@@ -453,7 +453,8 @@ private slots:
                           "motion", "glow", "hoverBox", "web", "save", "apply", "preview", "notice"})
             QVERIFY2(ui.item(name), name);
         QVERIFY(!ui.item("hoverBox")->property("checked").toBool());
-        QVERIFY(!ui.item("web")->property("checked").toBool());
+        QVERIFY(ui.item("web")->property("checked").toBool());
+        ui.item("web")->setProperty("checked", false);
         ui.item("styleBox")->setProperty("currentIndex", 4);
         ui.item("paletteBox")->setProperty("currentIndex", 2);
         ui.item("radiusBox")->setProperty("value", 7);
@@ -485,6 +486,7 @@ private slots:
         ui.prefs.load();
         QCOMPARE(ui.prefs.cfg["style"].toString(), "glass");
         QCOMPARE(ui.prefs.cfg["palette"].toString(), "omarchy");
+        QVERIFY(!ui.prefs.cfg["https"].toBool());
     }
 
     void settingsCancel()
