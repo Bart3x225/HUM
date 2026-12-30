@@ -32,11 +32,11 @@ Item {
         Rectangle {
             required property int index
             anchors.fill: parent
-            anchors.margins: -1.75 * (index + 1)
+            anchors.margins: -1.2 * (index + 1)
             radius: card.curve ? card.curve - anchors.margins : 0
             color: card.accent
             opacity: (0.014 + 0.04 * card.pulse) * (1 - index / 6)
-            Behavior on opacity { NumberAnimation { duration: card.motion ? 65 : 0 } }
+            Behavior on opacity { NumberAnimation { duration: card.motion ? 33 : 0 } }
         }
     }
     Rectangle {
@@ -191,11 +191,13 @@ Item {
             Rectangle {
                 required property int index
                 width: 3
-                height: 3 + 32 * Math.min(1, Math.max(0, (card.frame.bars || [])[index] || 0))
+                readonly property real strength: Math.min(1, Math.max(0, (card.frame.bars || [])[index] || 0))
+                // Soft gain keeps the tallest bars responsive instead of clipping them.
+                height: 3 + 32 * (1 - Math.pow(1 - strength, (card.cfg.sensitivity || 150) / 100))
                 y: (36 - height) / 2
                 radius: 1.5
                 color: card.accent
-                Behavior on height { NumberAnimation { duration: card.motion ? 48 : 0 } }
+                Behavior on height { NumberAnimation { duration: card.motion ? 34 : 0 } }
             }
         }
     }

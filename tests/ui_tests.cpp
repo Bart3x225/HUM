@@ -167,7 +167,7 @@ private slots:
         QTRY_COMPARE(card->height(), 144.0);
         QTRY_COMPARE(card->y(), 16.0);
         ui.backend.put("frame", QVariantMap {{"pulse", 1.0}, {"bars", QVariantList {1.0}}});
-        QTRY_VERIFY(card->scale() > 1.02 && card->scale() <= 1.025);
+        QTRY_VERIFY(card->scale() > 1.045 && card->scale() <= 1.05);
         auto cfg = ui.prefs.cfg;
         cfg["motion"] = false;
         cfg["palette"] = "manual";
@@ -300,6 +300,24 @@ private slots:
         ui.language("ar");
         QTRY_VERIFY(track->mapToScene({}).x() > ui.item("spectrum")->mapToScene({}).x());
         ui.capture("expanded-rtl");
+    }
+
+    void sensitivityPreview()
+    {
+        Scene ui("Settings");
+        QVERIFY(ui.window);
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        auto *slider = ui.item("sensitivity");
+        QVERIFY(slider);
+        QCOMPARE(slider->property("value").toInt(), 150);
+        auto *bar = ui.item("spectrum")->childItems().first();
+        slider->setProperty("value", 50);
+        QTRY_VERIFY_WITH_TIMEOUT(bar->height() < 8, 500);
+        slider->setProperty("value", 250);
+        QTRY_VERIFY_WITH_TIMEOUT(bar->height() > 14, 500);
+        ui.click("apply");
+        ui.prefs.load();
+        QCOMPARE(ui.prefs.cfg["sensitivity"].toInt(), 250);
     }
 
     void settingsSave()

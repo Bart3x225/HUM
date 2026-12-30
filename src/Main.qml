@@ -36,7 +36,7 @@ ApplicationWindow {
         y: 16 + (win.openPanel ? 0 : win.s.offset || 0)
         height: win.openPanel ? 144 : 64
         opacity: win.s.mode === "hidden" ? 0 : 1
-        scale: (0.965 + 0.035 * opacity) * (1 + 0.025 * pulse)
+        scale: (0.965 + 0.035 * opacity) * (1 + (drag.pressed ? 0 : 0.048 * pulse))
         cfg: win.s.cfg
         media: win.s.media
         art: win.s.art
@@ -65,7 +65,7 @@ ApplicationWindow {
         Behavior on height { NumberAnimation { duration: card.motion ? 185 : 0; easing.type: Easing.OutCubic } }
         Behavior on y { NumberAnimation { duration: card.motion ? 185 : 0; easing.type: Easing.OutCubic } }
         Behavior on opacity { NumberAnimation { duration: card.motion ? 125 : 0 } }
-        Behavior on scale { NumberAnimation { duration: card.motion ? 54 : 0; easing.type: Easing.OutQuad } }
+        Behavior on scale { NumberAnimation { duration: card.motion ? 24 : 0; easing.type: Easing.OutQuad } }
     }
 
     // Never derive drag coordinates from the scaled, pulsing card. On Wayland

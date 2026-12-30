@@ -170,6 +170,25 @@ class HuMTests : public QObject {
 
 private slots:
 
+    void legacySpectrumSettings()
+    {
+        QTemporaryDir d;
+        Backend b;
+        Prefs prefs(b, d.filePath("config.json"));
+        auto legacy = prefs.cfg;
+        legacy.remove("sensitivity");
+        legacy["opacity"] = 80;
+        legacy["https"] = true;
+        QVERIFY(write(prefs.path, QJsonDocument::fromVariant(legacy).toJson()));
+        prefs.load();
+        QCOMPARE(prefs.cfg["sensitivity"].toInt(), 150);
+        QCOMPARE(prefs.cfg["opacity"].toInt(), 80);
+        QVERIFY(prefs.cfg["https"].toBool());
+        auto next = prefs.cfg;
+        next["sensitivity"] = 301;
+        QVERIFY(!prefs.save(next));
+    }
+
     void fileUpdatesPreserveGameMode()
     {
         QTemporaryDir d;

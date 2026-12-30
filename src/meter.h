@@ -14,7 +14,7 @@ class Meter {
     fftwf_complex spectrum[samples / 2 + 1];
     fftwf_plan plan = fftwf_plan_dft_r2c_1d(samples, input, spectrum, FFTW_ESTIMATE);
     std::array<double, 12> heights {};
-    double baseline = .001;
+    double previousBass = 0, previousLevel = 0, avgRise = 0;
     double pulse = 0;
     int cooldown = 0;
 
@@ -37,7 +37,7 @@ public:
     void reset()
     {
         heights.fill(0);
-        baseline = .001;
+        previousBass = previousLevel = avgRise = 0;
         pulse = 0;
         cooldown = 0;
     }
@@ -61,34 +61,38 @@ public:
         constexpr int edges[] = { 1, 2, 3, 5, 8, 12, 19, 30, 48, 76, 121, 192, 321 };
         QVariantList bars;
         bars.reserve(12);
-        double energy = .2 * level;
+        double bass = 0;
         for (int band = 0; band < 12; ++band) {
             double peak = 0;
             for (int k = edges[band]; k < edges[band + 1]; ++k)
                 peak = qMax(peak, std::hypot(spectrum[k][0], spectrum[k][1]) / 256.);
             if (band < 3)
-                energy += peak;
+                bass += peak;
             const double target = qMin(1., std::log1p(30 * peak) / 2.8);
             double &height = heights[band];
-            height += (target - height) * (target > height ? .8 : .22);
+            height += (target - height) * (target > height ? .9 : .37);
             if (height < .005)
                 height = 0;
             bars.append(height);
         }
 
-        // Nine frames at 48 kHz keep a single attack from flashing twice.
+        // A new attack can ride above a sustained bass note. Follow positive
+        // changes, not the absolute energy of the previous few beats.
+        const double rise = qMax(0., bass - previousBass) + .42 * qMax(0., level - previousLevel);
+        const double threshold = qMax(.009, 1.65 * avgRise + .075 * previousBass + .025 * previousLevel);
         if (cooldown > 0)
             --cooldown;
-        if (!cooldown && energy > .025 && energy > 1.65 * baseline) {
-            pulse = level;
-            cooldown = 9;
+        if (!cooldown && level > .018 && rise > threshold) {
+            pulse = qMin(1., std::sqrt(level) * (.8 + .35 * qMin(1., rise / (.04 + .28 * bass))));
+            cooldown = 4; // About 85 ms at 48 kHz, allowing dense repeated attacks.
         } else {
-            pulse *= .82;
+            pulse *= .68;
             if (pulse < .004)
                 pulse = 0;
         }
-        // Follow a held note before the cooldown expires, but release more slowly.
-        baseline += (energy > baseline ? .12 : .07) * (energy - baseline);
+        avgRise += .09 * (rise - avgRise);
+        previousBass = bass;
+        previousLevel = level;
         return { { "bars", bars }, { "pulse", pulse }, { "level", level } };
     }
 };

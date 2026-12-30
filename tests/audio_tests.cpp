@@ -98,6 +98,31 @@ private slots:
         }
     }
 
+    void denseBassHits()
+    {
+        Meter meter;
+        auto strong = tone(2);
+        auto bed = strong;
+        for (int i = 0; i < bed.size(); i += 2) {
+            qint16 sample;
+            std::memcpy(&sample, bed.data() + i, 2);
+            sample = qRound(sample * .68);
+            std::memcpy(bed.data() + i, &sample, 2);
+        }
+        for (int i = 0; i < 40; ++i)
+            meter.feed(bed);
+        int hits = 0;
+        for (int i = 0; i < 16; ++i) {
+            const double peak = meter.feed(strong)["pulse"].toDouble();
+            meter.feed(strong);
+            meter.feed(bed);
+            const double valley = meter.feed(bed)["pulse"].toDouble();
+            if (peak > .7 && valley < .5 * peak)
+                ++hits;
+        }
+        QCOMPARE(hits, 16);
+    }
+
     void sustainedBassDoesNotPulseAgain()
     {
         Meter meter;

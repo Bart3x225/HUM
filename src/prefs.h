@@ -9,7 +9,7 @@ public:
     QString path;
     QFileSystemWatcher watch;
     const QVariantMap defaults { { "style", "rounded" }, { "palette", "cover" }, { "bg", "#191622" },
-        { "fg", "#ffffff" }, { "accent", "#a78bfa" }, { "radius", 22 }, { "opacity", 95 },
+        { "fg", "#ffffff" }, { "accent", "#a78bfa" }, { "radius", 22 }, { "opacity", 95 }, { "sensitivity", 150 },
         { "motion", true }, { "hover", false }, { "https", false }, { "glow", true } };
     QVariantMap cfg = defaults;
     QVariantMap values() const { return cfg; }
@@ -40,6 +40,9 @@ public:
         for (auto k : { "motion", "hover", "https", "glow" })
             if (c[k].typeId() != QMetaType::Bool)
                 return false;
+        const int sensitivity = QJsonValue::fromVariant(c["sensitivity"]).toInt(-1);
+        if (sensitivity < 50 || sensitivity > 300)
+            return false;
         for (auto k : { "radius", "opacity" }) {
             auto v = QJsonValue::fromVariant(c[k]);
             if (!v.isDouble() || v.toDouble() != v.toInt() || v.toInt() < (QString(k) == "radius" ? 0 : 70) || v.toInt() > (QString(k) == "radius" ? 32 : 100))
@@ -72,7 +75,10 @@ public:
             b.put("configError", true);
             return;
         }
-        apply(QJsonDocument::fromJson(f.readAll()).object().toVariantMap());
+        auto data = QJsonDocument::fromJson(f.readAll()).object().toVariantMap();
+        if (!data.contains("sensitivity"))
+            data.insert("sensitivity", defaults.value("sensitivity"));
+        apply(data);
     }
     Q_INVOKABLE bool save(QVariantMap c)
     {

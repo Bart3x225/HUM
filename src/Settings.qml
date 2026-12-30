@@ -35,6 +35,7 @@ ApplicationWindow {
         bg: bg.valid ? bg.text : initial.bg, fg: fg.valid ? fg.text : initial.fg,
         accent: accent.valid ? accent.text : initial.accent,
         radius: Math.round(radiusBox.value), opacity: Math.round(opacityBox.value),
+        sensitivity: Math.round(gain.value),
         motion: motion.checked, glow: glow.checked, hover: hoverBox.checked, https: web.checked
     })
     onDraftChanged: { failed = false; applied = false }
@@ -364,6 +365,11 @@ ApplicationWindow {
                     from: 70; to: 100; value: win.initial.opacity
                 }
                 Line { Layout.topMargin: 5; Layout.bottomMargin: 4 }
+                Adjust {
+                    id: gain
+                    controlName: "sensitivity"; label: qsTr("Spectrum sensitivity"); unit: "%"
+                    from: 50; to: 300; value: win.initial.sensitivity
+                }
                 Toggle {
                     id: motion; objectName: "motion"
                     text: qsTr("Motion")
