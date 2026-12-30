@@ -1,6 +1,7 @@
 // HuM — a non-activating media overlay.
 
-#include <QGuiApplication>
+#include <QApplication>
+#include "tray.h"
 #include <QIcon>
 #include <QKeySequence>
 #include <QQmlApplicationEngine>
@@ -31,7 +32,7 @@ int main(int argc, char* argv[])
     const bool noDisplay = qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY") && qEnvironmentVariableIsEmpty("DISPLAY") && qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM");
     if (noDisplay)
         qputenv("QT_QPA_PLATFORM", "offscreen");
-    QGuiApplication app(argc, argv);
+    QApplication app(argc, argv);
     app.setApplicationName("hum");
     app.setApplicationVersion("0.1.0");
 
@@ -112,6 +113,7 @@ int main(int argc, char* argv[])
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
     std::unique_ptr<Surface> surface;
+    std::unique_ptr<Tray> tray;
     engine.rootContext()->setContextProperty("prefs", &prefs);
     engine.load(QUrl(prefsOnly ? "qrc:/Settings.qml" : "qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
@@ -138,6 +140,8 @@ int main(int argc, char* argv[])
                     qWarning() << "HuM: cannot start settings";
             });
             remote.Send(cmd);
+            if (app.platformName() != "offscreen")
+                tray = std::make_unique<Tray>(backend, remote, translator);
         }
     }
     // `omarchy agent look app` runs the app offscreen with these set, to see
