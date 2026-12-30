@@ -8,6 +8,7 @@
 
 class Backend;
 class QQuickWindow;
+class QQuickItem;
 class QScreen;
 namespace LayerShellQt { class Window; }
 struct xcb_connection_t;
@@ -17,6 +18,7 @@ bool hasLayer();
 class Surface final : public QObject {
 public:
     Surface(QQuickWindow &win, Backend &b, QString filename);
+    ~Surface() override;
     QRect region;
 
 private:
@@ -24,6 +26,11 @@ private:
     void place(QPoint requested);
     void moveBy(int dx, int dy, bool end);
     void save();
+    void finishDrag(bool commit);
+    QPointer<QQuickWindow> preview;
+    QPointer<QQuickItem> dragged;
+    QPointer<QQuickItem> originalParent;
+    QPoint target;
     void sync();
     void applyInput();
     bool eventFilter(QObject *watched, QEvent *event) override;

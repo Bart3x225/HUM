@@ -56,4 +56,12 @@ build/hum expand; sleep 0.35; click 2
 build/hum safe; sleep 0.35; click 3
 build/hum toggle; sleep 0.35; click 4
 build/hum toggle; sleep 0.35; click 5
+# A burst delivered before the next compositor frame must not accumulate deltas.
+build/hum expand; sleep 0.4
+kill -USR1 "$pointer"
+sleep 0.65
 build/hum quit; wait "$hud"; unset hud
+# 1280 - 380 - 150 = 750, 48 + 30 = 78.
+position=$(awk -F'[,()]' '/@Point/{print $2}' "$XDG_STATE_HOME/hum/position.ini")
+echo "drag position: $position (expected 750 78)"
+[[ "$position" == '750 78' ]]

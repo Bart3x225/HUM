@@ -51,22 +51,6 @@ ApplicationWindow {
             id: pointer
             enabled: win.s.hover && win.s.mode !== "hidden"
         }
-        MouseArea {
-            id: drag
-            width: parent.width
-            height: 64
-            enabled: win.openPanel
-            preventStealing: true
-            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-            property point origin
-            onPressed: mouse => { origin = Qt.point(mouse.x, mouse.y) }
-            onPositionChanged: mouse => {
-                // The native surface moves with the pointer, keeping the press point fixed locally.
-                if (pressed) backend.moveBy(Math.round(mouse.x - origin.x), Math.round(mouse.y - origin.y), false)
-            }
-            onReleased: backend.moveBy(0, 0, true)
-            onCanceled: backend.moveBy(0, 0, true)
-        }
         HudControls {
             id: controls
             objectName: "controls"
@@ -82,5 +66,30 @@ ApplicationWindow {
         Behavior on y { NumberAnimation { duration: card.motion ? 185 : 0; easing.type: Easing.OutCubic } }
         Behavior on opacity { NumberAnimation { duration: card.motion ? 125 : 0 } }
         Behavior on scale { NumberAnimation { duration: card.motion ? 54 : 0; easing.type: Easing.OutQuad } }
+    }
+
+    // Never derive drag coordinates from the scaled, pulsing card. On Wayland
+    // this input item stays on the original layer for the entire pointer grab.
+    MouseArea {
+        id: drag
+        x: 16; y: 16; width: 320; height: 63
+        enabled: win.openPanel
+        preventStealing: true
+        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+        readonly property bool absoluteScreen: Qt.platform.pluginName === "xcb"
+        property point origin
+        function coords(mx: real, my: real): point {
+            return absoluteScreen ? mapToGlobal(mx, my) : Qt.point(mx, my)
+        }
+        onPressed: mouse => { origin = coords(mouse.x, mouse.y) }
+        onPositionChanged: mouse => {
+            if (!pressed) return
+            const pt = coords(mouse.x, mouse.y)
+            const dx = Math.round(pt.x - origin.x), dy = Math.round(pt.y - origin.y)
+            if (absoluteScreen) origin = Qt.point(origin.x + dx, origin.y + dy)
+            backend.moveBy(dx, dy, false)
+        }
+        onReleased: backend.moveBy(0, 0, true)
+        onCanceled: backend.moveBy(0, 0, true)
     }
 }

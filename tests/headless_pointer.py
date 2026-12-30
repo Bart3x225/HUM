@@ -37,4 +37,27 @@ if manager is None:
 # Bind version 1 (4); ask for one device (5) on the default seat.
 send(2, 0, manager + pack('II', 1, 4))
 send(4, 0, pack('II', 0, 5))
-signal.pause()
+# The test driver requests a short drag exclusively on this private device.
+import time
+
+def stroke(*_):
+    def now():
+        return int(time.monotonic() * 1000) % (1 << 32)
+    def move(x,y):
+        send(5, 1, pack('IIIII', now(), x, y, 1280, 720))
+        send(5, 4, b'')
+    move(950, 84)
+    time.sleep(.04)
+    send(5, 2, pack('III', now(), 272, 1))
+    send(5, 4, b'')
+    time.sleep(.05)
+    for i in range(1,31):
+        move(950 - 5*i, 84 + i)
+        time.sleep(.002)
+    time.sleep(.15)
+    send(5, 2, pack('III', now(), 272, 0))
+    send(5, 4, b'')
+
+signal.signal(signal.SIGUSR1, stroke)
+while True:
+    signal.pause()
