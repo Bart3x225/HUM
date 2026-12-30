@@ -1,0 +1,31 @@
+#pragma once
+#include "backend.h"
+#include <QTimer>
+#include <QtDBus>
+class Remote : public QObject {
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "eu.bartserver.HuM")
+public:
+    Q_PROPERTY(QString Mode READ mode)
+    QString mode() const { return b.data.value("mode").toString(); }
+    Backend& b;
+    explicit Remote(Backend& owner)
+        : b(owner)
+    {
+    }
+    static QStringList commands() { return { "toggle", "expand", "safe", "screen", "prev", "play", "next", "quieter", "louder", "sys+", "sys-", "quit" }; }
+public slots:
+    bool Send(QString cmd)
+    {
+        if (!commands().contains(cmd))
+            return false;
+        if (cmd == "quit") {
+            if (b.data.value("mode") != "hidden")
+                b.command("toggle");
+            // Return the IPC reply and let async audio pipes close before destroying them.
+            QTimer::singleShot(180, qApp, &QCoreApplication::quit);
+        } else
+            b.command(cmd);
+        return true;
+    }
+};

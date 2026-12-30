@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=HuM
+Name[pl]=HuM
+Comment=Heads up music
+Comment[pl]=Muzyka nad oknami
+Exec=hum toggle
+Icon=hum
+Terminal=false
+Categories=AudioVideo;Audio;
+StartupWMClass=hum
+Actions=Settings;
+
+[Desktop Action Settings]
+Name=Settings
+Name[pl]=Ustawienia
+Exec=hum settings
