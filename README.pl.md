@@ -1,0 +1,67 @@
+# HuM — Heads Up Music
+
+[English](README.md) · **Polski**
+
+![HuM w trybie rozwiniętym, przykładowe dane z testu UI](docs/hum.png)
+
+HuM to nakładka muzyczna na Linuksa. Zwinięta karta pokazuje tytuł utworu, okładkę i 12 pasm widma. Po rozwinięciu możesz sterować odtwarzaniem, przewijać utwór i zmieniać głośność odtwarzacza.
+
+**Do gier:** wyłącz „Rozwijaj po najechaniu”. Wtedy zwinięta karta przepuszcza kliknięcia i nie przejmuje fokusu klawiatury. Polecenie `hum safe` wyłącza rozwijanie po najechaniu w bieżącej sesji.
+
+## Budowanie i instalacja na Arch Linux lub Omarchy
+
+```bash
+sudo pacman -S --needed base-devel git cmake dbus glib2 lua python noto-fonts \
+  qt6-base qt6-declarative qt6-wayland qt6-svg qt6-imageformats \
+  layer-shell-qt kstatusnotifieritem libxcb wayland fftw libpulse wireplumber
+
+git clone https://github.com/Bart3x225/HuM.git
+cd HuM
+dbus-run-session -- bin/test
+cmake --install build --prefix "$HOME/.local"
+"$HOME/.local/bin/hum" toggle
+```
+
+Pierwsze polecenie instaluje zależności. `bin/test` buduje HuM i uruchamia testy. Instalacja dodaje program, wpis w menu i ikonę w `~/.local`. Jeśli `hum` nie jest w `PATH`, użyj `~/.local/bin/hum`.
+
+HuM wymaga Waylanda z protokołem layer-shell albo X11 z rozszerzeniem Shape. Do wizualizacji miksu wyjścia używa `parec` i `pactl` z PulseAudio lub PipeWire z `pipewire-pulse`. Polecenia głośności systemowej korzystają z `wpctl`.
+
+## Sterowanie i skróty
+
+Po skonfigurowaniu skrótów **Super+Shift+M** rozwija i zwija panel. **Super+Shift+Ctrl+M** pokazuje lub ukrywa kartę. Kliknij ikonę HuM w zasobniku, aby zmienić widoczność. Pod prawym przyciskiem znajdziesz ustawienia i zakończenie programu. Ukrycie karty nie usuwa ikony.
+
+Na Omarchy skopiuj blok z [share/hum-bindings.lua](share/hum-bindings.lua) do `~/.config/hypr/bindings.lua` zamiast poprzednich wpisów HuM i wykonaj `hyprctl reload`. Blok zakłada instalację w `~/.local` i przejmuje Super+Shift+M od programu muzycznego. Sprawdź najpierw `omarchy menu keybindings --print`. W **Ustawienia → Skróty klawiszowe** wpisz kombinacje z Super, Ctrl lub Alt, opcjonalnie Shift oraz literą, cyfrą lub F1–F24. Zapis zmienionych skrótów przeładowuje Hyprland. Po zmianie obu skrótów na inne poprzednie przypisanie Super+Shift+M wraca. Na innych pulpitach, w tym X11, przypisz `hum expand` i `hum toggle` w menedżerze okien.
+
+W rozwiniętym widoku przeciągnij nagłówek, aby przesunąć kartę. Ikona monitora przenosi ją na kolejny ekran. Górny pasek pokazuje czas utworu i pozwala przewijać, dolny zmienia głośność odtwarzacza, nie całego systemu. Funkcje zależą od obsługi MPRIS przez odtwarzacz. **Czułość słupków** (50–300%, domyślnie 150%) zmienia tylko wizualizację, nie głośność muzyki.
+
+## Wygląd i reakcja na dźwięk
+
+Uruchom `hum settings`. Wybierz styl i kolory z okładki, motywu Omarchy lub własnej palety `#RRGGBB`.
+
+W **Ustawienia → Pasma pulsu** wybierz dowolne z 12 pasm lub użyj przycisków **Bas** (1–3, domyślnie), **Wszystkie** albo **Żadne**. Najedź na słupek, aby sprawdzić częstotliwości. **Czułość pulsu** (50–300%, domyślnie 100%) zmienia próg wykrywania i siłę impulsu, który steruje skalą karty i poświatą. Kliknij **Zastosuj**. W JSON `pulseBands` jest maską bitową od 0 do 4095, bit 0 to pierwszy słupek. `pulseSensitivity` jest niezależne od `sensitivity`.
+
+## Polecenia
+
+| Komenda | Funkcja |
+|---|---|
+| `hum toggle` | Pokaż / ukryj. Pierwsze użycie uruchamia HuM. |
+| `hum expand` | Przypnij kontrolki / zwiń. Przeciągnij nagłówek, aby przenieść kartę. |
+| `hum safe` | Zwiń i zablokuj hover w bieżącym procesie. |
+| `hum screen` | Następny monitor, pozycja zapamiętana osobno. |
+| `hum settings` | Ustawienia, Ctrl+S zapisuje, Esc zamyka bez zapisu. |
+| `hum prev`, `hum play`, `hum next` | Transport MPRIS. |
+| `hum quieter`, `hum louder` | Głośność odtwarzacza, jeśli dostępna. |
+| `hum sys-`, `hum sys+` | Głośność całego domyślnego wyjścia PipeWire. |
+| `hum quit` | Zakończ proces. |
+
+## Pliki i prywatność
+
+Ustawienia: `$XDG_CONFIG_HOME/hum/config.json` (domyślnie `~/.config/hum/config.json`), pozycje: `~/.local/state/hum/position.ini`. Zdalne okładki są domyślnie wyłączone. Po włączeniu opcji **Zezwól na okładki HTTPS** HuM pobiera obrazy z adresów podanych przez odtwarzacz. Serwer okładek zobaczy Twój adres IP.
+
+## Test w trybie pełnoekranowym
+
+Po zbudowaniu programu uruchom `bash tests/nested.sh` z katalogu projektu. Test sprawdza przekazywanie kliknięć, fokus i przeciąganie w osobnym kompozytorze Sway bez wyświetlacza i z prywatną sesją D-Bus. Wymaga `sway`, `wtype`, `qml6`, `jq`, `gdbus` i Pythona 3. Gry omijające kompozytor mogą zasłaniać nakładkę.
+
+## Licencja
+
+[MIT](LICENSE)
