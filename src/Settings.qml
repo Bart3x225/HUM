@@ -32,12 +32,16 @@ ApplicationWindow {
     // Keep an edit in progress intact when the file watcher reports a previous save.
     property var initial: prefs.values
     Component.onCompleted: initial = prefs.values
+    property int bandMask: initial.pulseBands
+    readonly property var frequencies: ["47", "94", "141–188", "234–328", "375–516", "563–844",
+                                        "891–1359", "1406–2203", "2250–3516", "3563–5625", "5672–8953", "9000–15000"]
     readonly property var draft: ({
         style: styles[styleBox.currentIndex], palette: palettes[paletteBox.currentIndex],
         bg: bg.valid ? bg.text : initial.bg, fg: fg.valid ? fg.text : initial.fg,
         accent: accent.valid ? accent.text : initial.accent,
         radius: Math.round(radiusBox.value), opacity: Math.round(opacityBox.value),
         sensitivity: Math.round(gain.value),
+        pulseBands: bandMask, pulseSensitivity: Math.round(pulseGain.value),
         expandKey: expandKey.combo, toggleKey: toggleKey.combo,
         motion: motion.checked, glow: glow.checked, hover: hoverBox.checked, https: web.checked
     })
@@ -409,6 +413,84 @@ ApplicationWindow {
                 Toggle {
                     id: glow; objectName: "glow"
                     text: qsTr("Edge glow"); checked: win.initial.glow
+                }
+                Line { Layout.topMargin: 4; Layout.bottomMargin: 4 }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text {
+                        text: qsTr("Pulse bands")
+                        font { family: "Noto Sans"; pixelSize: 14; weight: Font.DemiBold }
+                        color: win.ink
+                    }
+                    Item { Layout.fillWidth: true }
+                    Repeater {
+                        model: [qsTr("Bass"), qsTr("All"), qsTr("None")]
+                        ActionButton {
+                            required property int index
+                            required property string modelData
+                            implicitWidth: contentItem.implicitWidth + 16
+                            implicitHeight: 30
+                            text: modelData
+                            primary: win.bandMask === [7, 4095, 0][index]
+                            onClicked: win.bandMask = [7, 4095, 0][index]
+                        }
+                    }
+                }
+                Caption {
+                    Layout.fillWidth: true
+                    text: qsTr("Select the bars that trigger the pulse and glow, from bass to treble.")
+                }
+                RowLayout {
+                    objectName: "pulseBands"
+                    Layout.fillWidth: true
+                    uniformCellSizes: true
+                    spacing: 4
+                    Repeater {
+                        model: 12
+                        AbstractButton {
+                            id: band
+                            required property int index
+                            readonly property bool selected: (win.bandMask & (1 << index)) !== 0
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            implicitHeight: 56
+                            text: (index + 1) + " · " + win.frequencies[index] + " Hz"
+                            Accessible.role: Accessible.CheckBox
+                            Accessible.checked: selected
+                            Accessible.name: text
+                            ToolTip.visible: hovered || visualFocus
+                            ToolTip.delay: 350
+                            ToolTip.text: text
+                            onClicked: win.bandMask ^= 1 << index
+                            background: Rectangle {
+                                color: band.selected ? Qt.alpha(theme.accent, 0.15) : win.field
+                                radius: Math.min(7, theme.radius)
+                                border.color: band.visualFocus ? win.ink : band.hovered ? theme.accent : "transparent"
+                            }
+                            contentItem: Item {
+                                Rectangle {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    y: 17 - height / 2
+                                    width: 5; height: 24; radius: 2.5
+                                    color: band.selected ? theme.accent : Qt.alpha(win.ink, 0.28)
+                                }
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.bottom: parent.bottom; anchors.bottomMargin: 5
+                                    text: band.index + 1
+                                    font { family: "Noto Sans"; pixelSize: 11; weight: Font.DemiBold }
+                                    color: band.selected ? theme.accent : win.secondary
+                                }
+                            }
+                        }
+                    }
+                }
+                Adjust {
+                    id: pulseGain
+                    controlName: "pulseSensitivity"; label: qsTr("Pulse sensitivity"); unit: "%"
+                    from: 50; to: 300; value: win.initial.pulseSensitivity
+                    enabled: win.bandMask !== 0
+                    opacity: enabled ? 1 : 0.5
                 }
                 Line { Layout.topMargin: 4; Layout.bottomMargin: 4 }
                 Toggle {

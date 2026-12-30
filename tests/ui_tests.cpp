@@ -333,6 +333,41 @@ private slots:
         QCOMPARE(ui.prefs.cfg["sensitivity"].toInt(), 250);
     }
 
+    void pulseSettings()
+    {
+        Scene ui("Settings");
+        QVERIFY(ui.window);
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        ui.language("pl");
+        auto *slider = ui.item("pulseSensitivity");
+        auto *row = ui.item("pulseBands");
+        QVERIFY(slider && row);
+        QCOMPARE(slider->property("value").toInt(), 100);
+        QCOMPARE(ui.window->property("bandMask").toInt(), 7);
+        slider->forceActiveFocus(Qt::TabFocusReason);
+        QTest::qWait(100);
+        auto buttons = row->childItems();
+        QVERIFY(buttons.size() >= 12);
+        for (auto index : {1, 11}) {
+            auto *key = buttons[index];
+            QTest::mouseClick(ui.window, Qt::LeftButton, Qt::NoModifier,
+                              key->mapToScene(key->boundingRect().center()).toPoint());
+        }
+        QCOMPARE(ui.window->property("bandMask").toInt(), 2053);
+        slider->setProperty("value", 165);
+        ui.capture("pulse-pl");
+        ui.click("apply");
+        ui.prefs.load();
+        QCOMPARE(ui.prefs.cfg["pulseBands"].toInt(), 2053);
+        QCOMPARE(ui.prefs.cfg["pulseSensitivity"].toInt(), 165);
+        QCOMPARE(ui.prefs.cfg["sensitivity"].toInt(), 150);
+        for (auto key : {"pulseBands", "pulseSensitivity"}) {
+            auto invalid = ui.prefs.cfg;
+            invalid[key] = 4096;
+            QVERIFY(!ui.prefs.save(invalid));
+        }
+    }
+
     void shortcutSettings()
     {
         Scene ui("Settings");
@@ -421,6 +456,7 @@ private slots:
         QVERIFY(ui.item("save"));
         QCOMPARE(ui.item("save")->property("text").toString(), "Gem");
         QCOMPARE(ui.item("styleBox")->property("currentIndex").toInt(), 2);
+        ui.item("hoverBox")->forceActiveFocus(Qt::TabFocusReason);
         ui.click("hoverBox");
         QVERIFY(ui.item("hoverBox")->property("checked").toBool());
         ui.capture("settings-da");
@@ -435,7 +471,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(bar->height() >= scroll->height() - 1, 500);
         QVERIFY(bar->mapToItem(scroll, QPointF()).x() >= scroll->width() - 14);
         ui.item("styleBox")->forceActiveFocus(Qt::TabFocusReason);
-        for (int i = 0; i < 12 && !web->hasActiveFocus(); ++i)
+        for (int i = 0; i < 30 && !web->hasActiveFocus(); ++i)
             QTest::keyClick(ui.window, Qt::Key_Tab);
         QVERIFY(web->hasActiveFocus());
         QTRY_VERIFY_WITH_TIMEOUT(web->mapToItem(scroll, {0, web->height()}).y() <= scroll->height() + 1, 600);

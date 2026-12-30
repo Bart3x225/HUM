@@ -123,8 +123,15 @@ void Audio::consume(const QByteArray &chunk)
 
     // Drop stale frames after a stall without losing the partial sample at the end.
     QVariantMap last;
-    for (auto i = frames > 4 ? frames - 1 : 0; i < frames; ++i)
-        last = meter.feed(QByteArrayView(buffer).sliced(i * size, size));
+    const auto cfg = b.data.value("cfg").toMap();
+    const int mask = cfg.value("pulseBands", 7).toInt();
+    const int sensitivity = cfg.value("pulseSensitivity", 100).toInt();
+    double peak = 0;
+    for (auto i = frames > 4 ? frames - 1 : 0; i < frames; ++i) {
+        last = meter.feed(QByteArrayView(buffer).sliced(i * size, size), mask, sensitivity);
+        peak = qMax(peak, last.value("pulse").toDouble());
+    }
+    if (!last.isEmpty()) last["pulse"] = peak;
     buffer.remove(0, frames * size);
     b.put("frame", last);
 }

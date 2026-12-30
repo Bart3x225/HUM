@@ -8,6 +8,8 @@ Na Omarchy skopiuj blok z [share/hum-bindings.lua](share/hum-bindings.lua) do `~
 
 W rozwiniętym widoku przeciągnij nagłówek, aby przesunąć kartę. Ikona monitora przenosi ją na kolejny ekran. Górny pasek pokazuje czas utworu i pozwala przewijać, dolny zmienia głośność odtwarzacza, nie całego systemu. Funkcje zależą od obsługi MPRIS przez odtwarzacz. **Czułość słupków** (50–300%, domyślnie 150%) zmienia tylko wizualizację, nie głośność muzyki.
 
+W **Ustawienia → Pasma pulsu** wybierz dowolne z 12 pasm lub użyj przycisków **Bas** (1–3, domyślnie), **Wszystkie** albo **Żadne**. Najedź na słupek, aby sprawdzić częstotliwości. **Czułość pulsu** (50–300%, domyślnie 100%) zmienia próg wykrywania i siłę impulsu, który steruje skalą karty i poświatą. Kliknij **Zastosuj**. W JSON `pulseBands` jest maską bitową od 0 do 4095, bit 0 to pierwszy słupek. `pulseSensitivity` jest niezależne od `sensitivity`.
+
 Test pełnoekranowego przekazywania kliknięć uruchom z katalogu projektu po zbudowaniu: `bash tests/nested.sh`. Test korzysta z osobnego kompozytora Sway bez wyświetlacza i prywatnej sesji D-Bus. Wymaga `sway`, `wtype`, `qml6`, `jq`, `gdbus` i Pythona 3.
 
 Linux: Qt 6 Quick i Widgets, KF6 `kstatusnotifieritem`, layer-shell-qt na Waylandzie lub X11 z Shape, FFTW3f, libpulse (`parec`, `pactl`), `wpctl` dla głośności systemu. Budowanie: `bin/test && cmake --install build --prefix "$HOME/.local"`.

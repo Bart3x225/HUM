@@ -98,6 +98,56 @@ private slots:
         }
     }
 
+    void selectedBandsDrivePulseOnly()
+    {
+        Backend b;
+        Audio audio(b);
+        const int bins[] = {1, 2, 4, 6, 10, 15, 24, 39, 62, 99, 150, 236};
+        auto play = [&](int mask, int band, int gain = 100) {
+            b.put("cfg", QVariantMap{{"pulseBands", mask}, {"pulseSensitivity", gain}});
+            audio.reset();
+            audio.consume(tone(bins[band]));
+            return b.data["frame"].toMap();
+        };
+        for (int band = 0; band < 12; ++band) {
+            auto hit = play(1 << band, band);
+            auto miss = play(4095 ^ (1 << band), band, 300);
+            QVERIFY2(hit["pulse"].toDouble() > .7, qPrintable(QString::number(band)));
+            QCOMPARE(miss["pulse"].toDouble(), 0.);
+            QCOMPARE(miss["bars"], hit["bars"]);
+            QCOMPARE(miss["level"], hit["level"]);
+        }
+        QCOMPARE(play(0, 1)["pulse"].toDouble(), 0.);
+        QVERIFY(play(7, 1, 50)["pulse"].toDouble() < play(7, 1, 200)["pulse"].toDouble());
+        play(7, 1);
+        b.put("cfg", QVariantMap{{"pulseBands", 2048}, {"pulseSensitivity", 100}});
+        audio.consume(tone(2));
+        QCOMPARE(b.data["frame"].toMap()["pulse"].toDouble(), 0.);
+        audio.consume(tone(236));
+        QVERIFY(b.data["frame"].toMap()["pulse"].toDouble() > .7);
+    }
+
+    void softHitAndBatchedFrames()
+    {
+        auto soft = tone(2);
+        for (int i = 0; i < soft.size(); i += 2) {
+            qint16 sample;
+            std::memcpy(&sample, soft.data() + i, 2);
+            sample /= 60;
+            std::memcpy(soft.data() + i, &sample, 2);
+        }
+        Meter quiet, sensitive;
+        QCOMPARE(quiet.feed(soft, 7, 50)["pulse"].toDouble(), 0.);
+        QVERIFY(sensitive.feed(soft, 7, 200)["pulse"].toDouble() > 0);
+        QCOMPARE(quiet.feed(soft, 7, 200)["pulse"].toDouble(), 0.);
+        Backend b;
+        Audio audio(b);
+        audio.consume(tone(236)); // Defaults respond to bass, not treble.
+        QCOMPARE(b.data["frame"].toMap()["pulse"].toDouble(), 0.);
+        audio.consume(tone(2) + QByteArray(3 * Meter::frameBytes, 0));
+        QVERIFY(b.data["frame"].toMap()["pulse"].toDouble() > .7);
+    }
+
     void denseBassHits()
     {
         Meter meter;

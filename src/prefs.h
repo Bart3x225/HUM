@@ -11,6 +11,7 @@ public:
     QFileSystemWatcher watch;
     const QVariantMap defaults { { "style", "rounded" }, { "palette", "cover" }, { "bg", "#191622" },
         { "fg", "#ffffff" }, { "accent", "#a78bfa" }, { "radius", 22 }, { "opacity", 95 }, { "sensitivity", 150 },
+        { "pulseBands", 7 }, { "pulseSensitivity", 100 },
         { "expandKey", "SUPER+SHIFT+M" }, { "toggleKey", "SUPER+SHIFT+CTRL+M" },
         { "motion", true }, { "hover", false }, { "https", false }, { "glow", true } };
     QVariantMap cfg = defaults;
@@ -87,9 +88,14 @@ public:
         for (auto k : { "motion", "hover", "https", "glow" })
             if (c[k].typeId() != QMetaType::Bool)
                 return false;
-        const int sensitivity = QJsonValue::fromVariant(c["sensitivity"]).toInt(-1);
-        if (sensitivity < 50 || sensitivity > 300)
+        const int bands = QJsonValue::fromVariant(c["pulseBands"]).toInt(-1);
+        if (bands < 0 || bands > 4095)
             return false;
+        for (auto k : {"sensitivity", "pulseSensitivity"}) {
+            const int sensitivity = QJsonValue::fromVariant(c[k]).toInt(-1);
+            if (sensitivity < 50 || sensitivity > 300)
+                return false;
+        }
         for (auto k : { "radius", "opacity" }) {
             auto v = QJsonValue::fromVariant(c[k]);
             if (!v.isDouble() || v.toDouble() != v.toInt() || v.toInt() < (QString(k) == "radius" ? 0 : 70) || v.toInt() > (QString(k) == "radius" ? 32 : 100))
@@ -123,7 +129,7 @@ public:
             return;
         }
         auto data = QJsonDocument::fromJson(f.readAll()).object().toVariantMap();
-        for (auto key : {"sensitivity", "expandKey", "toggleKey"})
+        for (auto key : {"sensitivity", "expandKey", "toggleKey", "pulseBands", "pulseSensitivity"})
             if (!data.contains(key)) data.insert(key, defaults.value(key));
         apply(data);
     }

@@ -14,7 +14,8 @@ class Meter {
     fftwf_complex spectrum[samples / 2 + 1];
     fftwf_plan plan = fftwf_plan_dft_r2c_1d(samples, input, spectrum, FFTW_ESTIMATE);
     std::array<double, 12> heights {};
-    double previousBass = 0, previousLevel = 0, avgRise = 0;
+    std::array<double, 12> previous {}, avgRise {};
+    int lastMask = 0;
     double pulse = 0;
     int cooldown = 0;
 
@@ -37,12 +38,14 @@ public:
     void reset()
     {
         heights.fill(0);
-        previousBass = previousLevel = avgRise = 0;
+        previous.fill(0);
+        avgRise.fill(0);
+        lastMask = 0;
         pulse = 0;
         cooldown = 0;
     }
 
-    QVariantMap feed(QByteArrayView pcm)
+    QVariantMap feed(QByteArrayView pcm, int mask = 4095, int sensitivity = 100)
     {
         if (!plan || pcm.size() != frameBytes)
             return {};
@@ -61,13 +64,35 @@ public:
         constexpr int edges[] = { 1, 2, 3, 5, 8, 12, 19, 30, 48, 76, 121, 192, 321 };
         QVariantList bars;
         bars.reserve(12);
-        double bass = 0;
+        if (mask != lastMask) {
+            pulse = 0;
+            cooldown = 0;
+            lastMask = mask;
+        }
+        const double gain = qBound(50, sensitivity, 300) / 100.;
+        double attack = 0;
+        // A Hann window spreads a narrow tone into adjacent bins. Only a local
+        // maximum can trigger a pulse; the displayed bars still use all bins.
+        std::array<double, 322> amplitude {};
+        for (int k = 1; k <= 321; ++k)
+            amplitude[k] = std::hypot(spectrum[k][0], spectrum[k][1]) / 256.;
         for (int band = 0; band < 12; ++band) {
-            double peak = 0;
-            for (int k = edges[band]; k < edges[band + 1]; ++k)
-                peak = qMax(peak, std::hypot(spectrum[k][0], spectrum[k][1]) / 256.);
-            if (band < 3)
-                bass += peak;
+            double peak = 0, local = 0;
+            for (int k = edges[band]; k < edges[band + 1]; ++k) {
+                peak = qMax(peak, amplitude[k]);
+                if (amplitude[k] > amplitude[k - 1] && amplitude[k] >= amplitude[k + 1])
+                    local = qMax(local, amplitude[k]);
+            }
+            // Track even muted bands so enabling one on a held note is quiet.
+            const double rise = qMax(0., peak - previous[band]);
+            const double threshold = qMax(.009, 1.65 * avgRise[band] + .075 * previous[band]);
+            if ((mask & (1 << band)) && local * gain > .009 && rise * gain > threshold) {
+                const double volume = std::sqrt(qMin(1., 2.475 * local));
+                const double strength = .8 + .35 * qMin(1., rise / (.04 + .28 * peak));
+                attack = qMax(attack, volume * strength * std::sqrt(gain));
+            }
+            avgRise[band] += .09 * (rise - avgRise[band]);
+            previous[band] = peak;
             const double target = qMin(1., std::log1p(30 * peak) / 2.8);
             double &height = heights[band];
             height += (target - height) * (target > height ? .9 : .37);
@@ -76,23 +101,16 @@ public:
             bars.append(height);
         }
 
-        // A new attack can ride above a sustained bass note. Follow positive
-        // changes, not the absolute energy of the previous few beats.
-        const double rise = qMax(0., bass - previousBass) + .42 * qMax(0., level - previousLevel);
-        const double threshold = qMax(.009, 1.65 * avgRise + .075 * previousBass + .025 * previousLevel);
         if (cooldown > 0)
             --cooldown;
-        if (!cooldown && level > .018 && rise > threshold) {
-            pulse = qMin(1., std::sqrt(level) * (.8 + .35 * qMin(1., rise / (.04 + .28 * bass))));
+        if (!cooldown && attack > 0) {
+            pulse = qMin(1., attack);
             cooldown = 4; // About 85 ms at 48 kHz, allowing dense repeated attacks.
         } else {
             pulse *= .68;
             if (pulse < .004)
                 pulse = 0;
         }
-        avgRise += .09 * (rise - avgRise);
-        previousBass = bass;
-        previousLevel = level;
         return { { "bars", bars }, { "pulse", pulse }, { "level", level } };
     }
 };
