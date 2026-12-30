@@ -42,6 +42,10 @@ Both commands can start HuM. **The shortcuts require a one-time setup:**
 
 Drag the expanded card by its header. The monitor icon moves it to the next screen. The upper slider seeks through the track; the lower one changes only the player's volume. Click the tray icon to toggle the card, or right-click for settings and quit. Hiding the card keeps the tray icon available.
 
+## Start at login
+
+In **Settings**, turn on **Start at login** and click **Apply** or **Save**. HuM will open as a compact card the next time you sign in. This is off by default. On desktops with XDG Autostart support, including Omarchy, HuM manages its own `~/.config/autostart/hum.desktop` entry. Turning the switch off removes that entry without closing the running app. If your window manager does not support XDG Autostart, add `hum start` to its startup commands instead.
+
 ## Appearance and audio response
 
 Open `hum settings`. Choose a style and use colors from the cover, your Omarchy theme or a manual `#RRGGBB` palette.
@@ -58,6 +62,7 @@ Settings live in `$XDG_CONFIG_HOME/hum/config.json` (default `~/.config/hum/conf
 
 | Command | Action |
 | --- | --- |
+| `hum start` | Start in compact mode. Leave an existing instance unchanged. |
 | `hum settings` | Open settings. |
 | `hum safe` | Collapse the card and disable hover for this session. |
 | `hum screen` | Move to the next monitor. |

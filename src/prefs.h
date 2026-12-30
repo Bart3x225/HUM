@@ -1,13 +1,17 @@
 #pragma once
 #include "backend.h"
+#include "autostart.h"
 #include <QtCore>
 class Prefs : public QObject {
     Q_OBJECT
+    Q_PROPERTY(bool autostart READ autostart NOTIFY updated)
     Q_PROPERTY(QStringList occupied READ occupied NOTIFY occupiedChanged)
     Q_PROPERTY(QVariantMap values READ values NOTIFY updated)
 public:
     Backend& b;
     QString path;
+    Autostart login;
+    bool autostart() const { return login.enabled(); }
     QFileSystemWatcher watch;
     const QVariantMap defaults { { "style", "rounded" }, { "palette", "cover" }, { "bg", "#191622" },
         { "fg", "#ffffff" }, { "accent", "#a78bfa" }, { "radius", 22 }, { "opacity", 95 }, { "sensitivity", 150 },
@@ -16,9 +20,10 @@ public:
         { "motion", true }, { "hover", false }, { "https", true }, { "glow", true } };
     QVariantMap cfg = defaults;
     QVariantMap values() const { return cfg; }
-    Prefs(Backend& owner, QString file)
+    Prefs(Backend& owner, QString file, QString loginFile = {})
         : b(owner)
         , path(file)
+        , login(loginFile)
     {
         auto dir = QFileInfo(path).absolutePath();
         QDir().mkpath(dir);
@@ -136,7 +141,8 @@ public:
             if (!data.contains(key)) data.insert(key, defaults.value(key));
         apply(data);
     }
-    Q_INVOKABLE bool save(QVariantMap c)
+    bool save(QVariantMap c) { return saveSettings(c, autostart()); }
+    Q_INVOKABLE bool saveSettings(QVariantMap c, bool launchAtLogin)
     {
         if (!valid(c) || QFileInfo(path).isSymLink())
             return false;
@@ -146,8 +152,15 @@ public:
         QSaveFile f(path);
         f.setDirectWriteFallback(false);
         auto bytes = QJsonDocument::fromVariant(c).toJson();
-        if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size() || !f.commit())
+        if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size())
             return false;
+        const bool previous = autostart();
+        if (previous != launchAtLogin && !login.setEnabled(launchAtLogin))
+            return false;
+        if (!f.commit()) {
+            if (previous != launchAtLogin) login.setEnabled(previous);
+            return false;
+        }
         apply(c);
         if (changed) emit shortcutsSaved();
         return true;

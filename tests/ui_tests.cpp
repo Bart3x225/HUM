@@ -50,7 +50,7 @@ struct Scene {
     Theme theme {dir.path()};
     Translator translator {dir.filePath("language")};
     Backend backend;
-    Prefs prefs {backend, dir.filePath("hum/config.json")};
+    Prefs prefs {backend, dir.filePath("hum/config.json"), dir.filePath("autostart/hum.desktop")};
     QStringList warnings;
     QQmlApplicationEngine engine;
     QQuickWindow *window = nullptr;
@@ -407,6 +407,63 @@ private slots:
             invalid[key] = 4096;
             QVERIFY(!ui.prefs.save(invalid));
         }
+    }
+
+    void loginToggle()
+    {
+        Scene ui("Settings");
+        QVERIFY(ui.window);
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        ui.language("pl");
+        const auto path = ui.dir.filePath("autostart/hum.desktop");
+        auto *toggle = ui.item("autostart");
+        QVERIFY(toggle);
+        QVERIFY(!toggle->property("checked").toBool());
+        toggle->forceActiveFocus(Qt::TabFocusReason);
+        ui.click("autostart");
+        QVERIFY(toggle->property("checked").toBool());
+        QVERIFY(!QFile::exists(path));
+        ui.click("apply");
+        QVERIFY(ui.prefs.property("autostart").toBool());
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto text = file.readAll();
+        file.close();
+        QVERIFY(text.contains("Type=Application\n"));
+        QVERIFY(text.contains("Exec=\"" + QCoreApplication::applicationFilePath().toUtf8() + "\" start\n"));
+        const auto validate = QStandardPaths::findExecutable("desktop-file-validate");
+        if (!validate.isEmpty()) QCOMPARE(QProcess::execute(validate, {path}), 0);
+        ui.capture("autostart-pl");
+        ui.click("autostart");
+        QVERIFY(QFile::exists(path));
+        ui.click("save");
+        QTRY_VERIFY(!ui.window->isVisible());
+        QVERIFY(!QFile::exists(path));
+    }
+
+    void loginCancelAndConflict()
+    {
+        Scene ui("Settings");
+        QVERIFY(ui.window);
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        auto *toggle = ui.item("autostart");
+        QVERIFY(toggle);
+        toggle->forceActiveFocus();
+        ui.click("autostart");
+        QVERIFY(ui.dir.isValid());
+        const auto path = ui.dir.filePath("autostart/hum.desktop");
+        QVERIFY(!QFile::exists(path));
+        QVERIFY(QDir().mkpath(ui.dir.filePath("autostart")));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("# custom entry\n");
+        file.close();
+        ui.click("apply");
+        QVERIFY(ui.item("notice")->isVisible());
+        QTest::keyClick(ui.window, Qt::Key_Escape);
+        QTRY_VERIFY(!ui.window->isVisible());
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("# custom entry\n"));
     }
 
     void shortcutSettings()

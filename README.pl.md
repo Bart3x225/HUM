@@ -34,6 +34,10 @@ Na Omarchy skopiuj blok z [share/hum-bindings.lua](share/hum-bindings.lua) do `~
 
 W rozwiniętym widoku przeciągnij nagłówek, aby przesunąć kartę. Ikona monitora przenosi ją na kolejny ekran. Górny pasek pokazuje czas utworu i pozwala przewijać, dolny zmienia głośność odtwarzacza, nie całego systemu. Funkcje zależą od obsługi MPRIS przez odtwarzacz. **Czułość słupków** (50–300%, domyślnie 150%) zmienia tylko wizualizację, nie głośność muzyki.
 
+## Autostart
+
+W **Ustawieniach** włącz **Uruchamiaj po zalogowaniu** i kliknij **Zastosuj** lub **Zapisz**. Przy następnym logowaniu HuM pokaże zwiniętą kartę. Domyślnie autostart jest wyłączony. Na pulpitach z obsługą XDG Autostart, w tym Omarchy, HuM zarządza własnym wpisem `~/.config/autostart/hum.desktop`. Wyłączenie opcji usuwa ten wpis bez zamykania aplikacji. Jeśli Twój menedżer okien nie obsługuje XDG Autostart, dodaj `hum start` do jego poleceń startowych.
+
 ## Wygląd i reakcja na dźwięk
 
 Uruchom `hum settings`. Wybierz styl i kolory z okładki, motywu Omarchy lub własnej palety `#RRGGBB`.
@@ -44,6 +48,7 @@ W **Ustawienia → Pasma pulsu** wybierz dowolne z 12 pasm lub użyj przycisków
 
 | Komenda | Funkcja |
 |---|---|
+| `hum start` | Uruchom zwiniętą kartę. Nie zmieniaj stanu już działającej aplikacji. |
 | `hum toggle` | Pokaż / ukryj. Pierwsze użycie uruchamia HuM. |
 | `hum expand` | Przypnij kontrolki / zwiń. Przeciągnij nagłówek, aby przenieść kartę. |
 | `hum safe` | Zwiń i zablokuj hover w bieżącym procesie. |

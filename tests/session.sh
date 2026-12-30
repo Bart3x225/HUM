@@ -6,7 +6,7 @@ export PULSE_SERVER="unix:$PWD/no-pulse"
 unset HYPRLAND_INSTANCE_SIGNATURE OMARCHY_LOOK_SCREENSHOT
 app=$1
 service=eu.bartserver.HuM
-"$app" toggle 2>session.log & pid=$!
+"$app" start 2>session.log & pid=$!
 trap 'kill "$pid" 2>/dev/null || true; cat session.log' EXIT
 gdbus wait --session --timeout 5 "$service"
 mode() {
@@ -15,9 +15,12 @@ mode() {
     kill -0 "$pid"
 }
 mode compact
+timeout 4s "$app" start; mode compact
 timeout 4s "$app" expand; mode pinned
+timeout 4s "$app" start; mode pinned
 timeout 4s "$app" safe; mode compact
 timeout 4s "$app" toggle; mode hidden
+timeout 4s "$app" start; mode hidden
 timeout 4s "$app" toggle; mode compact
 if "$app" unknown; then exit 1; fi
 mode compact

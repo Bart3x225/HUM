@@ -25,7 +25,7 @@
 int main(int argc, char* argv[])
 {
     if (argc == 2 && (QByteArray(argv[1]) == "--help" || QByteArray(argv[1]) == "-h")) {
-        QTextStream(stdout) << "HuM — Heads up music\nhum settings | " << Remote::commands().join(" | ") << "\n";
+        QTextStream(stdout) << "HuM — Heads up music\nhum settings | start | " << Remote::commands().join(" | ") << "\n";
         return 0;
     }
     // A client launched from a tty can still address an existing instance.
@@ -46,9 +46,10 @@ int main(int argc, char* argv[])
 
     const QString cmd = app.arguments().value(1, "toggle");
     const bool prefsOnly = cmd == "settings";
+    const bool startOnly = cmd == "start";
     const bool shot = !qEnvironmentVariableIsEmpty("OMARCHY_LOOK_SCREENSHOT");
     const QString service = "eu.bartserver.HuM";
-    if (app.arguments().size() > 2 || (!prefsOnly && !Remote::commands().contains(cmd))) {
+    if (app.arguments().size() > 2 || (!prefsOnly && !startOnly && !Remote::commands().contains(cmd))) {
         qWarning().noquote() << "hum settings |" << Remote::commands().join(" | ");
         return 2;
     }
@@ -65,6 +66,9 @@ int main(int argc, char* argv[])
             return 1;
         }
         if (!bus.registerService(service)) {
+            // A delayed login launch must not toggle a manually started HUD.
+            if (startOnly)
+                return bus.interface()->isServiceRegistered(service).value() ? 0 : 1;
             auto request = QDBusMessage::createMethodCall(service, "/HuM", service, "Send");
             request << cmd;
             QDBusReply<bool> r(bus.call(request, QDBus::Block, 2500));
@@ -74,8 +78,8 @@ int main(int argc, char* argv[])
             }
             return 0;
         }
-        if (cmd != "toggle" && cmd != "expand") {
-            qWarning() << "HuM: start with toggle or expand";
+        if (!startOnly && cmd != "toggle" && cmd != "expand") {
+            qWarning() << "HuM: use start, toggle or expand";
             return 1;
         }
         if (app.platformName().startsWith("wayland") && !hasLayer()) {
@@ -102,7 +106,7 @@ int main(int argc, char* argv[])
             return 1;
     }
     const QString root = shot ? previewConfig->path() : QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
-    Prefs prefs(backend, root + "/hum/config.json");
+    Prefs prefs(backend, root + "/hum/config.json", root + "/autostart/hum.desktop");
     if (prefsOnly && !shot && !qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE")) {
         auto *query = new QProcess(&prefs);
         QObject::connect(query, &QProcess::finished, &prefs, [query, &prefs] {
@@ -150,7 +154,7 @@ int main(int argc, char* argv[])
                 if (c == "settings" && !QProcess::startDetached(QCoreApplication::applicationFilePath(), { "settings" }))
                     qWarning() << "HuM: cannot start settings";
             });
-            remote.Send(cmd);
+            remote.Send(startOnly ? QStringLiteral("toggle") : cmd);
             if (app.platformName() != "offscreen")
                 tray = std::make_unique<Tray>(backend, remote, translator);
         }

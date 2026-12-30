@@ -73,7 +73,7 @@ ApplicationWindow {
             key.selectAll()
             return
         }
-        failed = !prefs.save(draft)
+        failed = !prefs.saveSettings(draft, startup.checked)
         if (failed) return
         applied = true
         if (closeAfter) close()
@@ -493,6 +493,13 @@ ApplicationWindow {
                     opacity: enabled ? 1 : 0.5
                 }
                 Line { Layout.topMargin: 4; Layout.bottomMargin: 4 }
+                Toggle {
+                    id: startup; objectName: "autostart"
+                    text: qsTr("Start at login")
+                    detail: qsTr("Show the compact card when you sign in.")
+                    checked: prefs.autostart
+                    onToggled: { win.applied = false; win.failed = false }
+                }
                 Toggle {
                     id: hoverBox; objectName: "hoverBox"
                     text: qsTr("Expand on hover")
