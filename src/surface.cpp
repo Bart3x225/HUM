@@ -1,7 +1,6 @@
 #include "surface.h"
 #include "backend.h"
 
-#include <LayerShellQt/Window>
 #include <QGuiApplication>
 #include <QPlatformSurfaceEvent>
 #include <QQuickWindow>
@@ -10,8 +9,14 @@
 #include <QUrl>
 #include <cstdlib>
 #include <cstring>
+#ifdef Q_OS_WIN
+#include "windows/nolayer.h"
+#include <windows.h>
+#else
+#include <LayerShellQt/Window>
 #include <wayland-client.h>
 #include <xcb/shape.h>
+#endif
 
 using Layer = LayerShellQt::Window;
 
@@ -23,6 +28,7 @@ static HudLayout hudLayout(const QVariantMap &state)
     return {percent, lyrics, lyrics && state.value("lyrics").toMap().value("index", -1).toInt() >= 0};
 }
 
+#ifndef Q_OS_WIN
 static bool probeLayer(wl_display *display)
 {
     // Query Qt's actual connection without dispatching callbacks from its GUI queue.
@@ -64,6 +70,26 @@ bool hasLayer()
     return supported;
 }
 
+#else
+bool hasLayer() { return false; }
+#endif
+
+QString screenKey(const QScreen *screen)
+{
+#ifdef Q_OS_WIN
+    // Windows names monitors by model, so twins need their place to tell them apart.
+    auto name = screen->name();
+    int same = 0;
+    for (const auto *other : qGuiApp->screens())
+        same += other->name() == name;
+    if (same > 1)
+        name += QString("@%1,%2").arg(screen->geometry().x()).arg(screen->geometry().y());
+    return QString::fromLatin1(QUrl::toPercentEncoding(name));
+#else
+    return screen->name();
+#endif
+}
+
 Surface::Surface(QQuickWindow &win, Backend &b, QString filename)
     : window(win), backend(b), store(filename, QSettings::IniFormat), layout(hudLayout(b.data))
 {
@@ -89,6 +115,22 @@ Surface::Surface(QQuickWindow &win, Backend &b, QString filename)
         layer->setAnchors({Layer::AnchorLeft, Layer::AnchorTop});
         layer->setDesiredSize(layout.buffer());
         layer->setCloseOnDismissed(false);
+#ifdef Q_OS_WIN
+    } else if (platform == "windows") {
+        // Qt shows the window without activating it, like WS_EX_NOACTIVATE.
+        window.setProperty("_q_showWithoutActivating", true);
+        desktop = true;
+        pointer.setInterval(30);
+        connect(&pointer, &QTimer::timeout, this, &Surface::trackPointer);
+        raise.setInterval(2000);
+        connect(&raise, &QTimer::timeout, this, [this] {
+            // Another topmost window, such as a borderless game, may have covered the card.
+            if (window.isVisible())
+                SetWindowPos(HWND(window.winId()), HWND_TOPMOST, 0, 0, 0, 0,
+                             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        });
+        raise.start();
+#else
     } else if (platform == "xcb") {
         auto *native = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
         if (!native || !(xcb = native->connection()))
@@ -100,6 +142,7 @@ Surface::Surface(QQuickWindow &win, Backend &b, QString filename)
             qFatal("HUM: X11 Shape 1.1 required");
         window.installEventFilter(this);
         applyInput(); // A hidden QML window can already own an XID.
+#endif
     } else if (platform != "offscreen") {
         qFatal("HUM: unsupported display");
     }
@@ -143,7 +186,7 @@ Surface::Surface(QQuickWindow &win, Backend &b, QString filename)
     const auto saved = store.value("screen").toString();
     auto *selected = qGuiApp->primaryScreen();
     for (auto *s : qGuiApp->screens()) {
-        if (!saved.isEmpty() && saved == s->name())
+        if (!saved.isEmpty() && saved == screenKey(s))
             selected = s;
     }
     selectScreen(selected);
@@ -152,7 +195,7 @@ Surface::Surface(QQuickWindow &win, Backend &b, QString filename)
 QPoint Surface::remembered(QScreen *on) const
 {
     const QPoint initial(on->size().width() - layout.size().width() - 28, 48);
-    return store.value("pos/" + on->name(), initial).toPoint();
+    return store.value("pos/" + screenKey(on), initial).toPoint();
 }
 
 void Surface::selectScreen(QScreen *next)
@@ -297,13 +340,13 @@ void Surface::save()
 {
     if (!screen)
         return;
-    store.setValue("screen", screen->name());
-    store.setValue("pos/" + screen->name(), preferred);
+    store.setValue("screen", screenKey(screen));
+    store.setValue("pos/" + screenKey(screen), preferred);
     if (!app.isEmpty() && !home.isEmpty()) {
         // Keyed by the app's monitor: the card may be kept on the other one.
-        store.setValue(appKey() + home + "/screen", screen->name());
+        store.setValue(appKey() + home + "/screen", screenKey(screen));
         store.setValue(appKey() + home + "/pos", preferred);
-        if (screen->name() == home)
+        if (screenKey(screen) == home)
             store.setValue(appKey() + "pos", preferred);
     }
     store.sync();
@@ -337,7 +380,7 @@ void Surface::follow()
     home = focus.value("screen").toString();
     auto named = [](const QString &name) -> QScreen * {
         for (auto *s : qGuiApp->screens())
-            if (s->name() == name && !s->size().isEmpty())
+            if (screenKey(s) == name && !s->size().isEmpty())
                 return s;
         return nullptr;
     };
@@ -440,8 +483,39 @@ bool Surface::eventFilter(QObject *watched, QEvent *event)
     return false;
 }
 
+#ifdef Q_OS_WIN
+void Surface::trackPointer()
+{
+    if (!window.handle())
+        return;
+    // Windows has no input region. The whole window lets the pointer through
+    // until it is over the card, and a held drag keeps it.
+    const auto handle = HWND(window.winId());
+    const auto style = GetWindowLongPtrW(handle, GWL_EXSTYLE);
+    const bool through = style & WS_EX_TRANSPARENT;
+    bool wanted = true;
+    POINT at {};
+    RECT frame {};
+    if (!region.isEmpty() && GetCursorPos(&at) && GetWindowRect(handle, &frame)) {
+        const auto ratio = window.devicePixelRatio();
+        wanted = !QRectF(region).contains(QPointF(at.x - frame.left, at.y - frame.top) / ratio)
+            && !(!through && (GetAsyncKeyState(VK_LBUTTON) & 0x8000));
+    }
+    if (wanted != through)
+        SetWindowLongPtrW(handle, GWL_EXSTYLE, wanted ? style | WS_EX_TRANSPARENT : style & ~LONG_PTR(WS_EX_TRANSPARENT));
+}
+#endif
+
 void Surface::applyInput()
 {
+#ifdef Q_OS_WIN
+    if (desktop) {
+        // Qt's own flag stays on, so a recreated window starts click-through.
+        region.isEmpty() ? pointer.stop() : pointer.start();
+        trackPointer();
+        return;
+    }
+#endif
     if (!xcb) {
         // Qt Wayland uses set_input_region, not a graphics clip. Install the card
         // before clearing transparency: a null mask alone means *all* input.
@@ -452,6 +526,7 @@ void Surface::applyInput()
             window.update(); // Commit the new input even if the artwork is static.
         return;
     }
+#ifndef Q_OS_WIN
     if (!window.handle())
         return; // SurfaceCreated installs the initial shape before the XCB map.
     const auto pixels = hit(backend.data.value("mode").toString(), backend.data.value("hover").toBool(),
@@ -465,4 +540,5 @@ void Surface::applyInput()
         std::free(error);
         qFatal("HUM: could not set X11 input shape");
     }
+#endif
 }

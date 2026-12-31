@@ -88,9 +88,10 @@
   "Style": "Stil",
   "Synced lyrics": "Synkroniseret sangtekst",
   "Text": "Tekst",
-  "This shortcut is already in use by Hyprland.": "Denne genvej er allerede i brug i Hyprland.",
+  "This shortcut is already in use.": "Denne genvej er allerede i brug.",
   "Track position": "Nummerposition",
   "Turn off safe mode": "Slå spiltilstand fra",
+  "Type a combination, e.g. Ctrl+Alt+M.": "Skriv en kombination, f.eks. Ctrl+Alt+M.",
   "Type a combination, e.g. Super+Shift+M.": "Skriv en kombination, f.eks. Super+Shift+M.",
   "Window size": "Vinduesstørrelse"
 }

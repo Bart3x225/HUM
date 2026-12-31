@@ -1,0 +1,62 @@
+name: Windows
+
+on:
+  pull_request:
+  push:
+    branches: [main, master, windows]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Build, test and package
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: UCRT64
+          update: true
+          install: git
+          pacboy: >-
+            gcc:p cmake:p ninja:p python:p qt6-base:p qt6-declarative:p qt6-svg:p
+            qt6-imageformats:p cppwinrt:p nsis:p
+
+      # HUM uses SHA-256 Git objects; checkout v4 initializes a SHA-1 repository.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: cmake -S . -B build-windows -G Ninja && cmake --build build-windows
+
+      - name: Test
+        run: ctest --test-dir build-windows --output-on-failure
+
+      - name: Test the parts that need real Windows
+        run: build-windows/windows_tests.exe -v1 | grep -vE 'precise timer|^INFO'
+
+      - name: Package
+        run: python bin/windows-package build-windows "$(cygpath -m /ucrt64)"
+
+      - name: Install and run the package
+        shell: pwsh
+        run: |
+          $env:PATH = "$(C:\msys64\usr\bin\cygpath.exe -w /ucrt64/bin 2>$null);$env:RUNNER_TEMP\msys64\ucrt64\bin;$env:PATH"
+          $setup = (Get-Item build-windows\HUM-*-setup.exe).FullName
+          powershell -ExecutionPolicy Bypass -File tests\windows-live.ps1 $setup "$PWD\build-windows\windows_tests.exe" "$PWD\shots"
+          exit $LASTEXITCODE
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: HUM-windows
+          path: |
+            build-windows/HUM-*-setup.exe
+            build-windows/HUM-*-portable.zip
+            shots
+          if-no-files-found: warn

@@ -1,9 +1,13 @@
 #pragma once
 
-#include <QDBusArgument>
-#include <QDBusObjectPath>
 #include <QVariantMap>
 #include <cmath>
+
+#ifndef Q_OS_WIN
+#include <QDBusArgument>
+#include <QDBusObjectPath>
+#endif
+
 
 inline bool lyricsVisible(const QVariantMap &state)
 {
@@ -48,15 +52,22 @@ inline QVariantMap choose(const QMap<QString, QVariantMap> &players, const QStri
     const bool control = p.value("CanControl").toBool();
     const auto raw = p.value("Metadata");
     auto meta = raw.toMap();
+#ifndef Q_OS_WIN
     if (raw.metaType() == QMetaType::fromType<QDBusArgument>()) {
         const auto argument = raw.value<QDBusArgument>();
         if (argument.currentSignature() == "a{sv}")
             meta = qdbus_cast<QVariantMap>(argument);
     }
+#endif
     auto desktop = p.value("DesktopEntry").toString();
     if (desktop.isEmpty())
         desktop = id.section('.', 3, 3);
     const auto track = meta.value("mpris:trackid");
+#ifndef Q_OS_WIN
+    const auto trackId = track.canConvert<QDBusObjectPath>() ? track.value<QDBusObjectPath>().path() : track.toString();
+#else
+    const auto trackId = track.toString();
+#endif
     const qint64 length = qMax<qint64>(0, meta.value("mpris:length").toLongLong());
     const auto rawVolume = p.value("Volume");
     const double volume = rawVolume.typeId() == QMetaType::Double ? rawVolume.toDouble() : -1.0;
@@ -66,7 +77,7 @@ inline QVariantMap choose(const QMap<QString, QVariantMap> &players, const QStri
         { "title", meta.value("xesam:title").toString() },
         { "album", meta.value("xesam:album").toString() },
         { "artist", meta.value("xesam:artist").toStringList().join(", ") },
-        { "track", track.canConvert<QDBusObjectPath>() ? track.value<QDBusObjectPath>().path() : track.toString() },
+        { "track", trackId },
         { "url", meta.value("mpris:artUrl").toString() },
         { "play", control && p.value(playing ? "CanPause" : "CanPlay").toBool() },
         { "next", control && p.value("CanGoNext").toBool() },

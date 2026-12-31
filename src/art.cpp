@@ -13,13 +13,20 @@
 #include <QTimer>
 #include <QtConcurrentRun>
 #include <array>
+#ifdef Q_OS_WIN
+#include "windows/apps.h"
+#else
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
 namespace {
 constexpr int limit = 4 * 1024 * 1024;
 
+#ifdef Q_OS_WIN
+QByteArray readCover(const QString &) { return {}; } // Windows hands covers over in memory.
+#else
 QByteArray readCover(const QString &path)
 {
     const auto name = QFile::encodeName(path);
@@ -39,6 +46,7 @@ QByteArray readCover(const QString &path)
         return {};
     return file.read(limit + 1);
 }
+#endif
 
 QString png(const QImage &image)
 {
@@ -72,12 +80,17 @@ void Art::sync()
     media = next;
     config = cfg;
     if (media.value("desktop") != old.value("desktop")) {
+#ifdef Q_OS_WIN
+        const auto image = appFor(media.value("id").toString()).icon;
+        b.put("logo", png(image.isNull() ? QIcon(":/hum.svg").pixmap(48).toImage() : image));
+#else
         static const QRegularExpression safeName("\\A[A-Za-z0-9_][A-Za-z0-9._-]{0,254}\\z");
         const auto name = media.value("desktop").toString();
         QIcon icon(":/hum.svg");
         if (safeName.match(name).hasMatch())
             icon = QIcon::fromTheme(name, icon);
         b.put("logo", png(icon.pixmap(48).toImage()));
+#endif
     }
     if (!consentChanged && media.value("url") == old.value("url") && media.value("id") == old.value("id")
         && media.value("track") == old.value("track") && media.value("title") == old.value("title"))
@@ -106,6 +119,10 @@ void Art::retryCover()
 void Art::loadCover()
 {
     const QUrl url(media.value("url").toString());
+    if (url.scheme() == "memory") {
+        work({}, b.cover);
+        return;
+    }
     const auto https = config.value("https");
     if (!allowed(url, https.typeId() == QMetaType::Bool && https.toBool()))
         return;

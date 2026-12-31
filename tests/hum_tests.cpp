@@ -26,7 +26,7 @@ bool write(const QString &path, const QByteArray &contents) {
     return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();
 }
 
-int lines(const QString &path) {
+[[maybe_unused]] int lines(const QString &path) {
     QFile file(path);
     return file.open(QIODevice::ReadOnly) ? file.readAll().count('\n') : 0;
 }
@@ -45,7 +45,7 @@ QQuickItem *item(QQuickItem *from, const QString &name) {
 }
 
 // A hyprctl that answers with response.json beside it and counts its calls.
-QString fakeHyprctl(const QString &directory) {
+[[maybe_unused]] QString fakeHyprctl(const QString &directory) {
     const QString command = directory + "/hyprctl";
     write(command, "#!/bin/bash\necho >> '" + directory.toUtf8() + "/calls'\ncat '" + directory.toUtf8()
                        + "/response.json'\n");
@@ -298,8 +298,8 @@ private slots:
         QVERIFY(!prefs.cfg.value("lyrics").toBool());
         QCOMPARE(prefs.cfg["pulseBands"].toInt(), 3);
         QCOMPARE(prefs.cfg["pulseSensitivity"].toInt(), 150);
-        QCOMPARE(prefs.cfg["expandKey"].toString(), "SUPER+SHIFT+M");
-        QCOMPARE(prefs.cfg["toggleKey"].toString(), "SUPER+SHIFT+CTRL+M");
+        QCOMPARE(prefs.cfg["expandKey"].toString(), Prefs::expandDefault);
+        QCOMPARE(prefs.cfg["toggleKey"].toString(), Prefs::toggleDefault);
         QCOMPARE(prefs.cfg["opacity"].toInt(), 80);
         QVERIFY(prefs.cfg["https"].toBool());
         auto next = prefs.cfg;
@@ -326,6 +326,7 @@ private slots:
         c["accent"] = "#112233\n";
         QVERIFY(!p.save(c));
     }
+#ifndef Q_OS_WIN // Windows shortcuts are not symlinks.
     void configRejectsNonRegularFile()
     {
         QTemporaryDir d;
@@ -339,6 +340,7 @@ private slots:
         QVERIFY(!linked.save(c));
         QVERIFY(QFileInfo(linked.path).isSymLink());
     }
+#endif
     void ipcCommands()
     {
         Backend b;
@@ -418,6 +420,7 @@ private slots:
         QVERIFY(theme.light());
     }
 
+#ifndef Q_OS_WIN
     void themeAsksHyprlandAgainOnlyWhenItReloads() {
         // The fake Hyprland lives outside the theme directory, whose changes
         // the Theme also follows.
@@ -461,6 +464,7 @@ private slots:
         QTRY_COMPARE(theme.radius(), 8);
     }
 
+#endif
     void translatorFallsBackToEnglish() {
         QTemporaryDir dir;
         Translator translator(dir.path() + "/language", dir.path());

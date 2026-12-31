@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Collect hum.exe with everything it needs into a ZIP and an installer.
+
+usage: windows-package BUILD PREFIX   (PREFIX is the ucrt64 directory with Qt)
+Works in the cross build on Linux and natively in MSYS2.
+"""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import urllib.request
+import zipfile
+
+project = Path(__file__).resolve().parent.parent
+build, prefix = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
+version = re.search(r"project\(hum VERSION ([\d.]+)", (project / "CMakeLists.txt").read_text())[1]
+qt = prefix / "share/qt6"
+out = build / "package" / "HUM"
+shutil.rmtree(out.parent, ignore_errors=True)
+out.mkdir(parents=True)
+
+objdump = shutil.which("x86_64-w64-mingw32-objdump") or shutil.which("objdump") or "objdump"
+strip = shutil.which("x86_64-w64-mingw32-strip") or shutil.which("strip") or "strip"
+scanner = next(p for p in (Path("/usr/lib/qt6/qmlimportscanner"), qt / "bin/qmlimportscanner.exe") if p.exists())
+
+
+def put(source, target):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, target)
+
+
+put(build / "hum.exe", out / "hum.exe")
+subprocess.run([strip, out / "hum.exe"], check=True)
+
+# The QML modules that src/*.qml import, without the control styles HUM never shows.
+found = json.loads(subprocess.check_output(
+    [scanner, "-rootPath", project / "src", "-importPath", qt / "qml"], text=True))
+other = re.compile(r"QtQuick/Controls/(Fusion|Imagine|Universal|FluentWinUI3|Windows|macOS|iOS)|QtTest|/designer")
+for module in found:
+    path = module.get("path")
+    if module["type"] != "module" or not path or other.search(module.get("relativePath", "")):
+        continue
+    for file in Path(path).iterdir():
+        if file.is_file() and file.suffix not in {".qmltypes", ".a", ".debug"}:
+            put(file, out / "qml" / Path(path).resolve().relative_to((qt / "qml").resolve()) / file.name)
+for plugin in ("platforms/qwindows", "imageformats/qjpeg", "imageformats/qwebp", "imageformats/qsvg", "imageformats/qgif",
+               "iconengines/qsvgicon", "tls/qschannelbackend", "styles/qmodernwindowsstyle"):
+    put(qt / "plugins" / f"{plugin}.dll", out / "plugins" / f"{plugin}.dll")
+(out / "qt.conf").write_text("[Paths]\nPrefix = .\nPlugins = plugins\nQmlImports = qml\n")
+
+# Follow DLL imports until nothing from the prefix is missing.
+queue, copied = [*out.rglob("*.exe"), *out.rglob("*.dll")], set()
+while queue:
+    text = subprocess.check_output([objdump, "-p", queue.pop()], text=True, errors="replace")
+    for name in re.findall(r"DLL Name: (\S+)", text):
+        source = prefix / "bin" / name
+        if name.lower() not in copied and source.exists():
+            copied.add(name.lower())
+            put(source, out / name)
+            queue.append(source)
+
+# License texts of what is inside. HUM itself is MIT; Qt is used under the LGPL.
+put(project / "LICENSE", out / "licenses/HUM.txt")
+for folder in (prefix / "share/licenses").iterdir():
+    if folder.name in {"nsis", "cppwinrt", "python", "sqlite", "freeglut", "vulkan-loader", "wineditline"}:
+        continue
+    for file in folder.rglob("*"):
+        if file.is_file():
+            put(file, out / "licenses" / folder.name / file.name)
+
+for file in (prefix / "share/icu").rglob("LICENSE"):
+    put(file, out / "licenses/icu.txt")
+
+archive = build / "JetBrainsMono-2.304.zip"
+if not archive.exists():
+    urllib.request.urlretrieve(
+        "https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip", archive)
+if hashlib.sha256(archive.read_bytes()).hexdigest() != "6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf":
+    archive.unlink()
+    raise SystemExit("Checksum mismatch: JetBrains Mono")
+with zipfile.ZipFile(archive) as fonts:
+    (out / "fonts").mkdir()
+    for weight in ("Regular", "Medium", "SemiBold", "Bold"):
+        (out / f"fonts/JetBrainsMono-{weight}.ttf").write_bytes(fonts.read(f"fonts/ttf/JetBrainsMono-{weight}.ttf"))
+    (out / "licenses/JetBrainsMono-OFL.txt").write_bytes(fonts.read("OFL.txt"))
+
+# Installer first: portable.txt belongs only to the ZIP.
+setup = build / f"HUM-{version}-setup.exe"
+makensis = [prefix / "bin/makensis.exe"]
+root, target = str(out), str(setup)
+if os.name != "nt":
+    makensis.insert(0, "wine")
+    root, target = ("Z:" + p.replace("/", "\\") for p in (root, target))
+size = sum(f.stat().st_size for f in out.rglob("*") if f.is_file()) // 1024
+script = project / "share/hum.nsi"
+subprocess.run([*makensis, "-V2", "-INPUTCHARSET", "UTF8", f"-DVERSION={version}", f"-DFILES={root}",
+                f"-DOUTPUT={target}", f"-DSIZE={size}",
+                str(script) if os.name == "nt" else "Z:" + str(script).replace("/", "\\")], check=True)
+(out / "portable.txt").write_text("HUM keeps its settings in the data folder next to this file.\n")
+portable = build / f"HUM-{version}-portable.zip"
+with zipfile.ZipFile(portable, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    for file in sorted(out.rglob("*")):
+        if file.is_file():
+            z.write(file, file.relative_to(out.parent))
+for file in (setup, portable):
+    print(f"{hashlib.sha256(file.read_bytes()).hexdigest()}  {file.name}  {file.stat().st_size / 1e6:.1f} MB")

@@ -1,0 +1,16 @@
+# Cross build with the system's mingw-w64 and the Qt unpacked by bin/windows-sysroot.
+set(CMAKE_SYSTEM_NAME Windows)
+set(CMAKE_SYSTEM_PROCESSOR x86_64)
+set(CMAKE_CXX_COMPILER x86_64-w64-mingw32-g++)
+set(CMAKE_RC_COMPILER x86_64-w64-mingw32-windres)
+if(NOT DEFINED ENV{HUM_WINDOWS})
+  set(ENV{HUM_WINDOWS} "$ENV{HOME}/.cache/hum-windows")
+endif()
+set(CMAKE_PREFIX_PATH "$ENV{HUM_WINDOWS}/ucrt64")
+set(CMAKE_FIND_ROOT_PATH "$ENV{HUM_WINDOWS}/ucrt64")
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+# moc, rcc and the rest run here, so they come from this system's Qt.
+set(QT_HOST_PATH /usr CACHE PATH "")

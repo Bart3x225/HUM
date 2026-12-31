@@ -88,9 +88,10 @@
   "Style": "Style",
   "Synced lyrics": "Synced lyrics",
   "Text": "Text",
-  "This shortcut is already in use by Hyprland.": "This shortcut is already in use by Hyprland.",
+  "This shortcut is already in use.": "This shortcut is already in use.",
   "Track position": "Track position",
   "Turn off safe mode": "Turn off safe mode",
+  "Type a combination, e.g. Ctrl+Alt+M.": "Type a combination, e.g. Ctrl+Alt+M.",
   "Type a combination, e.g. Super+Shift+M.": "Type a combination, e.g. Super+Shift+M.",
   "Window size": "Window size"
 }

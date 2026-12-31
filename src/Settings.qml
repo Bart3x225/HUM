@@ -23,6 +23,7 @@ ApplicationWindow {
     readonly property color field: Qt.alpha(ink, 0.066)
     readonly property var styles: ["sharp", "modern", "rounded", "glass", "capsule", "halo", "duo", "custom"]
     readonly property var palettes: ["cover", "omarchy", "dusk", "lagoon", "peach", "matcha", "paper", "mono", "manual"]
+    readonly property bool windows: Qt.platform.os === "windows"
     readonly property var glowStyles: ["soft", "neon", "rainbow", "breathe"]
     readonly property var languages: ["auto", "en", "pl", "da"]
     readonly property bool manual: palettes[paletteBox.currentIndex] === "manual"
@@ -489,7 +490,7 @@ ApplicationWindow {
                             id: paletteBox
                             objectName: "paletteBox"
                             Accessible.name: colorLabel.text
-                            labels: [qsTr("Cover"), "Omarchy", "Dusk", "Lagoon", "Peach", "Matcha",
+                            labels: [qsTr("Cover"), win.windows ? "Windows" : "Omarchy", "Dusk", "Lagoon", "Peach", "Matcha",
                                      "Paper", "Mono", qsTr("Manual")]
                             currentIndex: win.palettes.indexOf(win.initial.palette)
                         }
@@ -729,6 +730,7 @@ ApplicationWindow {
                     }
                     Toggle {
                         id: web; objectName: "web"
+                        visible: !win.windows // Windows hands over the cover itself.
                         text: qsTr("Allow HTTPS artwork")
                         detail: qsTr("Fetch covers from addresses supplied by the player.")
                         checked: win.initial.https
@@ -748,7 +750,7 @@ ApplicationWindow {
                     }
                     Caption {
                         Layout.fillWidth: true
-                        text: qsTr("Type a combination, e.g. Super+Shift+M.")
+                        text: win.windows ? qsTr("Type a combination, e.g. Ctrl+Alt+M.") : qsTr("Type a combination, e.g. Super+Shift+M.")
                     }
                 }
             }
@@ -763,7 +765,7 @@ ApplicationWindow {
             color: win.ink
             text: win.invalid ? qsTr("Enter each color as #RRGGBB.")
                 : win.badKeys ? qsTr("Enter two different shortcuts with a modifier and a letter, digit or F1–F24.")
-                : win.conflict ? qsTr("This shortcut is already in use by Hyprland.")
+                : win.conflict ? qsTr("This shortcut is already in use.")
                 : win.failed ? qsTr("Could not save. Check file permissions.") : qsTr("Invalid settings")
         }
         RowLayout {

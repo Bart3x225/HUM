@@ -15,7 +15,7 @@ public:
     {
         auto all = QFontDatabase::families(QFontDatabase::Latin);
         QStringList result;
-        for (auto family : {"JetBrains Mono", "JetBrainsMono Nerd Font", "Noto Sans", "Inter", "DejaVu Sans"})
+        for (auto family : {"JetBrains Mono", "JetBrainsMono Nerd Font", "Noto Sans", "Inter", "Segoe UI", "DejaVu Sans"})
             if (all.removeAll(family)) result << family;
         result.append(all);
         if (result.isEmpty()) result << "Sans Serif";
@@ -27,8 +27,14 @@ public:
         if (!list.contains(chosen)) list.prepend(chosen);
         return list;
     }
+#ifdef Q_OS_WIN
+    static constexpr auto expandDefault = "CTRL+ALT+M", toggleDefault = "SHIFT+CTRL+ALT+M";
+    bool canFollow() const { return true; }
+#else
+    static constexpr auto expandDefault = "SUPER+SHIFT+M", toggleDefault = "SUPER+SHIFT+CTRL+M";
     // Focus events come from Hyprland; other desktops have no common protocol.
     bool canFollow() const { return !qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE"); }
+#endif
     const QStringList installed = availableFonts();
     Backend& b;
     QString path;
@@ -40,7 +46,7 @@ public:
         { "pulseBands", 3 }, { "pulseSensitivity", 150 },
         { "autoHide", true }, { "idleMinutes", 5 }, { "scale", 100 },
         { "lyrics", false }, { "fontFamily", installed.first() },
-        { "expandKey", "SUPER+SHIFT+M" }, { "toggleKey", "SUPER+SHIFT+CTRL+M" },
+        { "expandKey", expandDefault }, { "toggleKey", toggleDefault },
         { "motion", true }, { "hover", true }, { "https", true }, { "glow", true },
         { "glowStyle", "soft" }, { "glowStrength", 100 }, { "glowSize", 14 }, { "glowReact", 100 },
         { "sparks", false }, { "dust", false }, { "ripple", false }, { "particleAmount", 100 },
@@ -78,6 +84,7 @@ public:
         for (auto &part : parts) {
             part = part.trimmed();
             if (part == "CONTROL") part = "CTRL";
+            if (part == "WIN") part = "SUPER";
         }
         QStringList result;
         for (auto mod : {"SUPER", "SHIFT", "CTRL", "ALT"})
@@ -88,6 +95,11 @@ public:
     }
     QStringList taken;
     QStringList occupied() const { return taken; }
+    void setOccupied(const QStringList &combos)
+    {
+        taken = combos;
+        emit occupiedChanged();
+    }
     void readBindings(const QJsonArray &bindings)
     {
         taken.clear();

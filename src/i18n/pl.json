@@ -88,9 +88,10 @@
   "Style": "Styl",
   "Synced lyrics": "Tekst piosenki na żywo",
   "Text": "Tekst",
-  "This shortcut is already in use by Hyprland.": "Ten skrót jest już zajęty w Hyprlandzie.",
+  "This shortcut is already in use.": "Ten skrót jest już zajęty.",
   "Track position": "Pozycja utworu",
   "Turn off safe mode": "Wyłącz tryb gry",
+  "Type a combination, e.g. Ctrl+Alt+M.": "Wpisz kombinację, np. Ctrl+Alt+M.",
   "Type a combination, e.g. Super+Shift+M.": "Wpisz kombinację, np. Super+Shift+M.",
   "Window size": "Rozmiar okna"
 }

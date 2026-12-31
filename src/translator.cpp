@@ -130,14 +130,18 @@ void Translator::reload() {
     // first pick creates it, and maybe its directory; watch the nearest
     // existing directory too and re-arm every time.
     QString directory = QFileInfo(m_languageFile).absolutePath();
-    while (!QFileInfo::exists(directory) && directory != "/")
+    while (!QFileInfo::exists(directory) && directory != QFileInfo(directory).absolutePath())
         directory = QFileInfo(directory).absolutePath();
     m_watcher.addPath(directory);
     if (QFileInfo::exists(m_languageFile))
         m_watcher.addPath(m_languageFile);
 
     // Catalogs are compiled in, so only a different language needs a reload.
-    const QString language = m_choice.isEmpty() ? readLanguage(m_languageFile) : m_choice;
+    const QString language = !m_choice.isEmpty() ? m_choice
+#ifdef Q_OS_WIN
+        : !QFileInfo::exists(m_languageFile) ? QLocale::system().name().section('_', 0, 0)
+#endif
+        : readLanguage(m_languageFile);
     if (language == this->language())
         return;
 

@@ -1,7 +1,11 @@
 #pragma once
 #include "backend.h"
 #include <QTimer>
+#ifndef Q_OS_WIN
 #include <QtDBus>
+#endif
+#include <QCoreApplication>
+#include <QStringList>
 class Remote : public QObject {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "eu.bartserver.HUM")

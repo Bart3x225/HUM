@@ -847,6 +847,7 @@ private slots:
         QVERIFY(!ui.prefs.cfg.value("lyrics").toBool());
     }
 
+#ifndef Q_OS_WIN // windows_tests covers the registry version.
     void loginToggle()
     {
         Scene ui("Settings");
@@ -903,6 +904,7 @@ private slots:
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll(), QByteArray("# custom entry\n"));
     }
+#endif
 
     void shortcutSettings()
     {
@@ -912,23 +914,23 @@ private slots:
         auto *expand = ui.item("expandKey");
         auto *toggle = ui.item("toggleKey");
         QVERIFY(expand && toggle);
-        QCOMPARE(expand->property("text").toString(), "SUPER+SHIFT+M");
-        QCOMPARE(toggle->property("text").toString(), "SUPER+SHIFT+CTRL+M");
+        QCOMPARE(expand->property("text").toString(), Prefs::expandDefault);
+        QCOMPARE(toggle->property("text").toString(), Prefs::toggleDefault);
         ui.language("pl");
         toggle->forceActiveFocus();
         ui.capture("bindings-pl");
-        for (auto bad : {"shift+super+m", "M", "SUPER+M;bad", "SUPER+SUPER+F1", "SUPER+F25"}) {
+        for (auto bad : {Prefs::expandDefault, "M", "SUPER+M;bad", "SUPER+SUPER+F1", "SUPER+F25"}) {
             toggle->setProperty("text", bad);
             ui.click("apply");
             QVERIFY(ui.item("notice")->isVisible());
-            QCOMPARE(ui.prefs.cfg["toggleKey"].toString(), "SUPER+SHIFT+CTRL+M");
+            QCOMPARE(ui.prefs.cfg["toggleKey"].toString(), Prefs::toggleDefault);
         }
         ui.prefs.readBindings({QJsonObject{{"key", "m"}, {"modmask", 64}, {"description", "Minimize"}},
                                QJsonObject{{"key", "M"}, {"modmask", 65}, {"description", "HUM: menu"}}});
         toggle->setProperty("text", "Super+M");
         ui.click("apply");
         QVERIFY(ui.item("notice")->isVisible());
-        QCOMPARE(ui.prefs.cfg["toggleKey"].toString(), "SUPER+SHIFT+CTRL+M");
+        QCOMPARE(ui.prefs.cfg["toggleKey"].toString(), Prefs::toggleDefault);
         QSignalSpy reload(&ui.prefs, &Prefs::shortcutsSaved);
         toggle->setProperty("text", "control + super + F9");
         ui.click("apply");
@@ -1001,7 +1003,11 @@ private slots:
         ui.language("pl");
         ui.window->resize(ui.window->minimumSize());
         ui.capture("settings-small-pl");
+        #ifdef Q_OS_WIN
+        auto *web = ui.item("lyrics"); // The artwork switch is hidden there.
+#else
         auto *web = ui.item("web");
+#endif
         auto *scroll = ui.item("settingsScroll");
         QVERIFY(web && scroll);
         auto *bar = QQmlProperty(scroll, "ScrollBar.vertical", qmlContext(scroll)).read().value<QQuickItem *>();

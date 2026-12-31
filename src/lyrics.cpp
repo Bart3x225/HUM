@@ -128,7 +128,7 @@ void Lyrics::fetch(const QVariantMap &media)
     }
     url.setQuery(query);
     QNetworkRequest request(url);
-    request.setRawHeader("User-Agent", "HUM/0.1.0 (https://github.com/Bart3x225/HUM)");
+    request.setRawHeader("User-Agent", "HUM/" HUM_VERSION " (https://github.com/Bart3x225/HUM)");
     request.setRawHeader("Accept", "application/json");
     request.setRawHeader("Accept-Encoding", "identity");
     request.setTransferTimeout(6000);

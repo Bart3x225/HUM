@@ -104,7 +104,7 @@ ApplicationWindow {
         enabled: win.openPanel
         preventStealing: true
         cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-        readonly property bool absoluteScreen: Qt.platform.pluginName === "xcb"
+        readonly property bool absoluteScreen: Qt.platform.pluginName === "xcb" || Qt.platform.pluginName === "windows"
         property point origin
         function coords(mx: real, my: real): point {
             return absoluteScreen ? mapToGlobal(mx, my) : mapToItem(null, mx, my)

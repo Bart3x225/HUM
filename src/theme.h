@@ -45,6 +45,9 @@ signals:
     void changed();
 
 private:
+    static Palette systemPalette();
+    bool m_system = false;
+    QTimer m_systemPoll;
     QColor color(const QString &key) const;
     void reload();
     void refreshRounding();

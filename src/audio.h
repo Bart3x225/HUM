@@ -1,7 +1,7 @@
 #pragma once
 
 #include "backend.h"
-#include "meter.h"
+#include "feed.h"
 #include <QProcess>
 #include <QTimer>
 
@@ -21,8 +21,7 @@ private:
         void stop();
     };
     Backend &b;
-    Meter meter;
-    QByteArray buffer;
+    Feed feed;
     Worker recorder, events;
     QProcess lookup;
     QTimer idle, probe, deadline;

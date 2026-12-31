@@ -5,6 +5,39 @@
 #include <QFileInfo>
 #include <QTemporaryFile>
 
+#ifdef Q_OS_WIN
+#include <QSettings>
+
+// The per-user Run key is the setting, so turning HUM off in Task Manager's
+// list or deleting the value elsewhere is respected. Tests pass an INI file.
+class Autostart {
+    QString path, entry;
+    QSettings store() const
+    {
+        return QSettings(path, path.startsWith("HKEY_") ? QSettings::NativeFormat : QSettings::IniFormat);
+    }
+
+public:
+    explicit Autostart(QString key)
+        : path(key), entry('"' + QDir::toNativeSeparators(QCoreApplication::applicationFilePath()) + "\" start")
+    {
+    }
+    bool enabled() const { return !path.isEmpty() && store().value("HUM").toString() == entry; }
+    bool setEnabled(bool on) const
+    {
+        if (path.isEmpty())
+            return false;
+        auto run = store();
+        if (on)
+            run.setValue("HUM", entry);
+        else
+            run.remove("HUM");
+        run.sync();
+        return run.status() == QSettings::NoError && enabled() == on;
+    }
+};
+#else
+
 // The XDG entry is the setting: deleting it outside HUM must also disable login.
 class Autostart {
     QString path;
@@ -54,3 +87,4 @@ public:
         return true;
     }
 };
+#endif

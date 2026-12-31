@@ -12,16 +12,28 @@
 #include <QUrl>
 
 #include "art.h"
-#include "audio.h"
 #include "backend.h"
-#include "focus.h"
-#include "players.h"
 #include "lyrics.h"
 #include "prefs.h"
 #include "remote.h"
 #include "surface.h"
 #include "theme.h"
 #include "translator.h"
+#ifdef Q_OS_WIN
+#include "windows/audio.h"
+#include "windows/focus.h"
+#include "windows/hotkeys.h"
+#include "windows/ipc.h"
+#include "windows/players.h"
+#include <QFontDatabase>
+using Audio = WinAudio;
+using Focus = WinFocus;
+using Players = WinPlayers;
+#else
+#include "audio.h"
+#include "focus.h"
+#include "players.h"
+#endif
 #include <memory>
 
 int main(int argc, char* argv[])
@@ -30,14 +42,18 @@ int main(int argc, char* argv[])
         QTextStream(stdout) << "HUM — Heads Up Music\nhum settings | start | " << Remote::commands().join(" | ") << "\n";
         return 0;
     }
+#ifdef Q_OS_WIN
+    const bool noDisplay = false;
+#else
     // A client launched from a tty can still address an existing instance.
     const bool noDisplay = qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY") && qEnvironmentVariableIsEmpty("DISPLAY") && qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM");
     if (noDisplay)
         qputenv("QT_QPA_PLATFORM", "offscreen");
+#endif
     QApplication app(argc, argv);
     app.setApplicationName("hum");
     app.setApplicationDisplayName("HUM");
-    app.setApplicationVersion("0.1.0");
+    app.setApplicationVersion(HUM_VERSION);
 
     // Matches the window to hum.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -46,6 +62,12 @@ int main(int argc, char* argv[])
     app.setWindowIcon(QIcon::fromTheme("hum", QIcon(":/hum.svg")));
 
     QQuickStyle::setStyle("Material");
+#ifdef Q_OS_WIN
+    // JetBrains Mono ships beside the program; the settings use Segoe UI.
+    for (const auto &font : QDir(app.applicationDirPath() + "/fonts").entryInfoList({"*.ttf"}))
+        QFontDatabase::addApplicationFont(font.filePath());
+    QFont::insertSubstitution("Noto Sans", "Segoe UI");
+#endif
 
     const QString cmd = app.arguments().value(1, "toggle");
     const bool prefsOnly = cmd == "settings";
@@ -58,6 +80,18 @@ int main(int argc, char* argv[])
     }
     Backend backend;
     Remote remote(backend);
+#ifdef Q_OS_WIN
+    Ipc ipc;
+    if (!prefsOnly && !shot) {
+        if (cmd == "quit")
+            Ipc::closeWindows();
+        if (!ipc.own(remote))
+            return startOnly || !Ipc::send(cmd).isEmpty() ? 0 : 1;
+        if (!startOnly && cmd != "toggle" && cmd != "expand")
+            return 1;
+        app.setQuitOnLastWindowClosed(false);
+    }
+#else
     auto bus = QDBusConnection::sessionBus();
     if (!prefsOnly && !shot) {
         if (!bus.isConnected()) {
@@ -91,6 +125,7 @@ int main(int argc, char* argv[])
         }
         app.setQuitOnLastWindowClosed(false);
     }
+#endif
     if (noDisplay && !shot) {
         qWarning() << "HUM: run from a desktop session";
         return 1;
@@ -108,11 +143,24 @@ int main(int argc, char* argv[])
         if (!previewConfig->isValid())
             return 1;
     }
-    const QString root = shot ? previewConfig->path() : QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
-    Prefs prefs(backend, root + "/hum/config.json", root + "/autostart/hum.desktop");
+    QString root = shot ? previewConfig->path() : QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+    QString state = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation);
+#ifdef Q_OS_WIN
+    // The portable version keeps everything in its own folder.
+    if (!shot && QFile::exists(app.applicationDirPath() + "/portable.txt"))
+        root = state = app.applicationDirPath() + "/data";
+    const QString login = "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+#else
+    const QString login = root + "/autostart/hum.desktop";
+#endif
+    Prefs prefs(backend, root + "/hum/config.json", login);
     auto speak = [&] { translator.choose(prefs.cfg.value("language").toString()); };
     QObject::connect(&prefs, &Prefs::updated, &translator, speak);
     speak();
+#ifdef Q_OS_WIN
+    if (prefsOnly && !shot)
+        prefs.setOccupied(Hotkeys::occupied({prefs.cfg["expandKey"].toString(), prefs.cfg["toggleKey"].toString()}));
+#endif
     if (prefsOnly && !shot && !qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE")) {
         auto *query = new QProcess(&prefs);
         QObject::connect(query, &QProcess::finished, &prefs, [query, &prefs] {
@@ -136,6 +184,9 @@ int main(int argc, char* argv[])
     std::unique_ptr<Surface> surface;
     std::unique_ptr<Tray> tray;
     std::unique_ptr<Focus> focus;
+#ifdef Q_OS_WIN
+    std::unique_ptr<Hotkeys> hotkeys;
+#endif
     engine.rootContext()->setContextProperty("prefs", &prefs);
     engine.load(QUrl(prefsOnly ? "qrc:/Settings.qml" : "qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
@@ -150,7 +201,7 @@ int main(int argc, char* argv[])
             w->show();
         } else {
 
-            const auto dir = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + "/hum";
+            const auto dir = state + "/hum";
             if (!QDir().mkpath(dir))
                 qWarning() << "HUM: cannot create state directory";
             surface = std::make_unique<Surface>(*w, backend, dir + "/position.ini");
@@ -167,6 +218,16 @@ int main(int argc, char* argv[])
             remote.Send(startOnly ? QStringLiteral("toggle") : cmd);
             if (app.platformName() != "offscreen")
                 tray = std::make_unique<Tray>(backend, remote, translator);
+#ifdef Q_OS_WIN
+            hotkeys = std::make_unique<Hotkeys>([&backend](int key) { backend.command(key ? "toggle" : "expand"); });
+            auto bind = [&prefs, &hotkeys, &tray] {
+                const auto failed = hotkeys->set({prefs.cfg["expandKey"].toString(), prefs.cfg["toggleKey"].toString()});
+                if (!failed.isEmpty() && tray)
+                    tray->item.showMessage("HUM · " + failed.join(", "), QObject::tr("This shortcut is already in use."));
+            };
+            QObject::connect(&prefs, &Prefs::updated, &app, bind);
+            bind();
+#endif
         }
     }
     // `omarchy agent look app` runs the app offscreen with these set, to see

@@ -13,7 +13,7 @@ HUM is a music overlay for Linux. The compact card shows the current track, albu
 ```bash
 sudo pacman -S --needed base-devel git cmake dbus glib2 lua python noto-fonts \
   qt6-base qt6-declarative qt6-wayland qt6-svg qt6-imageformats \
-  layer-shell-qt kstatusnotifieritem libxcb wayland fftw libpulse wireplumber
+  layer-shell-qt kstatusnotifieritem libxcb wayland libpulse wireplumber
 
 git clone https://github.com/Bart3x225/HUM.git
 cd HUM

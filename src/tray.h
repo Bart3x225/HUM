@@ -2,19 +2,34 @@
 #include "backend.h"
 #include "remote.h"
 #include "translator.h"
+#ifdef Q_OS_WIN
+#include <QSystemTrayIcon>
+#else
 #include <KStatusNotifierItem>
+#endif
+#include <QIcon>
 #include <QMenu>
 
 // The tray belongs to the single HUD process, not to the settings window.
 struct Tray {
+#ifdef Q_OS_WIN
+    QSystemTrayIcon item;
+    ~Tray() { delete item.contextMenu(); }
+#else
     KStatusNotifierItem item;
+#endif
     Tray(Backend &b, Remote &remote, Translator &translator)
     {
+#ifdef Q_OS_WIN
+        item.setIcon(QIcon(":/hum.svg"));
+        item.setToolTip("HUM");
+#else
         item.setStandardActionsEnabled(false);
         item.setTitle("HUM");
         item.setCategory(KStatusNotifierItem::ApplicationStatus);
         item.setIconByName("hum");
         item.setToolTip("hum", "HUM", "Heads Up Music");
+#endif
         auto *menu = new QMenu;
         auto button = [menu](const QString &name) {
             auto *action = new QAction(menu);
@@ -43,8 +58,17 @@ struct Tray {
         for (auto *action : {toggle, expand, safe, settings})
             QObject::connect(action, &QAction::triggered, &b, [action, &b] { b.command(action->objectName()); });
         QObject::connect(quit, &QAction::triggered, &remote, [&remote] { remote.Send("quit"); });
+#ifdef Q_OS_WIN
+        QObject::connect(&item, &QSystemTrayIcon::activated, &b, [&b](QSystemTrayIcon::ActivationReason reason) {
+            if (reason == QSystemTrayIcon::Trigger)
+                b.command("toggle");
+        });
+        item.setContextMenu(menu);
+        item.show();
+#else
         QObject::connect(&item, &KStatusNotifierItem::activateRequested, &b, [&b] { b.command("toggle"); });
         item.setContextMenu(menu);
         item.setStatus(KStatusNotifierItem::Active);
+#endif
     }
 };

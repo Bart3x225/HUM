@@ -16,6 +16,8 @@ namespace LayerShellQt { class Window; }
 struct xcb_connection_t;
 
 bool hasLayer();
+// How saved positions and focus reports name a monitor.
+QString screenKey(const QScreen *screen);
 
 class Surface final : public QObject {
 public:
@@ -47,6 +49,11 @@ private:
     Backend &backend;
     QSettings store;
     QTimer fade, travel;
+#ifdef Q_OS_WIN
+    void trackPointer();
+    QTimer pointer, raise;
+    bool desktop = false;
+#endif
     QVariantMap seen;       // Last focus acted on.
     QString app, home;      // Focused app and its monitor, while following.
     QPointer<QScreen> goal; // Where the fading card reappears.

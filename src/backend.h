@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QByteArray>
 #include <QObject>
 #include <QTimer>
 #include <QStringList>
@@ -13,6 +14,8 @@ public:
     QVariantMap data { { "mode", "hidden" }, { "safe", false }, { "hover", false }, { "cfg", QVariantMap { } },
         { "frame", QVariantMap { } }, { "media", QVariantMap { } }, { "art", QVariantMap { } },
         { "audioError", false }, { "configError", false }, { "controlError", false }, { "offset", 0 }, { "logo", QString() } };
+    // Cover bytes for a "memory:" art URL. Kept out of the state sent to QML.
+    QByteArray cover;
     QVariantMap state() const { return data; }
     void put(QString key, QVariant value);
     Q_INVOKABLE void adjust(QString control, double value) {

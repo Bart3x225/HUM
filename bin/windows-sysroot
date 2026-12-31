@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Unpack the MSYS2 packages HUM needs into a private directory for cross builds.
+
+Nothing is installed on the system. Every package is checked against the
+SHA-256 listed in the MSYS2 repository database.
+"""
+import hashlib
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import urllib.request
+
+REPO = "https://repo.msys2.org/mingw/ucrt64/"
+PREFIX = "mingw-w64-ucrt-x86_64-"
+WANTED = ["qt6-base", "qt6-declarative", "qt6-svg", "qt6-imageformats", "cppwinrt", "nsis", "gcc-libs"]
+# Build tools that only run on Windows; the cross build uses the host's.
+SKIP = {"gcc", "binutils", "python", "cmake", "ninja", "clang", "llvm", "clang-libs", "llvm-libs", "cc", "vulkan-headers"}
+
+root = Path(sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/.cache/hum-windows"))
+packages, database = root / "pkg", root / "db"
+packages.mkdir(parents=True, exist_ok=True)
+database.mkdir(exist_ok=True)
+
+
+def fetch(name, target):
+    with urllib.request.urlopen(REPO + name, timeout=60) as reply:
+        part = target.with_suffix(".part")
+        part.write_bytes(reply.read())
+        part.rename(target)
+
+
+if not (root / "ucrt64.db").exists():
+    fetch("ucrt64.db", root / "ucrt64.db")
+subprocess.run(["bsdtar", "xf", root / "ucrt64.db", "-C", database], check=True)
+available, provided = {}, {}
+for desc in database.glob("*/desc"):
+    fields = {}
+    for block in desc.read_text().split("\n\n"):
+        key, *values = block.strip().split("\n")
+        fields[key.strip("%")] = values
+    available[fields["NAME"][0]] = fields
+    for name in fields.get("PROVIDES", []):
+        provided.setdefault(re.split("[<>=]", name)[0], fields["NAME"][0])
+
+queue, chosen = [PREFIX + name for name in WANTED], {}
+while queue:
+    name = queue.pop()
+    name = name if name in available else provided.get(name, name)
+    if name in chosen or name.removeprefix(PREFIX) in SKIP or name not in available:
+        continue
+    chosen[name] = available[name]
+    queue += [re.split("[<>=]", dep)[0] for dep in available[name].get("DEPENDS", [])]
+
+for name, fields in sorted(chosen.items()):
+    file, checksum = fields["FILENAME"][0], fields["SHA256SUM"][0]
+    target, done = packages / file, packages / (file + ".done")
+    if done.exists():
+        continue
+    if not target.exists():
+        fetch(file, target)
+    if hashlib.sha256(target.read_bytes()).hexdigest() != checksum:
+        target.unlink()
+        raise SystemExit(f"Checksum mismatch: {file}")
+    subprocess.run(["bsdtar", "xf", target, "-C", root, "--exclude", ".*"], check=True)
+    done.touch()
+    target.unlink()
+print(f"{len(chosen)} packages in {root / 'ucrt64'}")

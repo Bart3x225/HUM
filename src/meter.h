@@ -4,15 +4,36 @@
 #include <QVariantMap>
 #include <array>
 #include <cmath>
+#include <complex>
 #include <cstring>
-#include <fftw3.h>
 
 class Meter {
     static constexpr int samples = 1024;
     float window[samples];
-    float input[samples];
-    fftwf_complex spectrum[samples / 2 + 1];
-    fftwf_plan plan = fftwf_plan_dft_r2c_1d(samples, input, spectrum, FFTW_ESTIMATE);
+    std::complex<float> spectrum[samples];
+    std::complex<float> turn[samples / 2]; // Unit circle steps for transform().
+
+    // In-place radix-2 FFT. Input must already be in bit-reversed order.
+    void transform()
+    {
+        for (int half = 1; half < samples; half *= 2)
+            for (int start = 0; start < samples; start += 2 * half)
+                for (int k = 0; k < half; ++k) {
+                    const auto w = turn[k * (samples / 2 / half)], v = spectrum[start + half + k];
+                    const std::complex<float> odd(v.real() * w.real() - v.imag() * w.imag(),
+                                                  v.real() * w.imag() + v.imag() * w.real());
+                    spectrum[start + half + k] = spectrum[start + k] - odd;
+                    spectrum[start + k] += odd;
+                }
+    }
+    static int reversed(int i)
+    {
+        int r = 0;
+        for (int bit = 1; bit < samples; bit *= 2, i /= 2)
+            r = 2 * r + i % 2;
+        return r;
+    }
+
     std::array<double, 12> heights {};
     std::array<double, 12> previous {}, avgRise {};
     int lastMask = 0;
@@ -27,13 +48,10 @@ public:
         // Precompute the Hann window and conversion from native signed PCM.
         for (int i = 0; i < samples; ++i)
             window[i] = (.5 - .5 * std::cos(2 * M_PI * i / (samples - 1))) / 32768.;
+        for (int i = 0; i < samples / 2; ++i)
+            turn[i] = std::polar(1.f, float(-2 * M_PI * i / samples));
     }
     Q_DISABLE_COPY_MOVE(Meter)
-    ~Meter()
-    {
-        if (plan)
-            fftwf_destroy_plan(plan);
-    }
 
     void reset()
     {
@@ -47,18 +65,18 @@ public:
 
     QVariantMap feed(QByteArrayView pcm, int mask = 4095, int sensitivity = 100)
     {
-        if (!plan || pcm.size() != frameBytes)
+        if (pcm.size() != frameBytes)
             return {};
 
         double power = 0;
         for (int i = 0; i < samples; ++i) {
             qint16 sample;
             std::memcpy(&sample, pcm.data() + i * sizeof(sample), sizeof(sample));
-            input[i] = sample * window[i];
+            spectrum[reversed(i)] = sample * window[i];
             power += double(sample) * sample;
         }
         const double level = qMin(1., std::sqrt(power / samples) * 3.5 / 32768.);
-        fftwf_execute(plan);
+        transform();
 
         // Each bin spans 46.875 Hz. Skip DC and group peaks up to 15 kHz.
         constexpr int edges[] = { 1, 2, 3, 5, 8, 12, 19, 30, 48, 76, 121, 192, 321 };
@@ -75,7 +93,7 @@ public:
         // maximum can trigger a pulse; the displayed bars still use all bins.
         std::array<double, 322> amplitude {};
         for (int k = 1; k <= 321; ++k)
-            amplitude[k] = std::hypot(spectrum[k][0], spectrum[k][1]) / 256.;
+            amplitude[k] = std::abs(spectrum[k]) / 256.;
         for (int band = 0; band < 12; ++band) {
             double peak = 0, local = 0;
             for (int k = edges[band]; k < edges[band + 1]; ++k) {

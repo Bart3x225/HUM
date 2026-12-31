@@ -481,8 +481,12 @@ int main(int argc, char **argv)
     config.write("{\"screens\":[{\"name\":\"A\",\"width\":1280,\"height\":960},"
                  "{\"name\":\"B\",\"x\":-1024,\"width\":1024,\"height\":768}]}");
     config.close();
-    qputenv("QT_QPA_PLATFORM", "offscreen:configfile=" + QFile::encodeName(config.fileName()));
+    // A relative path: the colon of a Windows drive would end the option.
+    const auto old = QDir::currentPath();
+    QDir::setCurrent(d.path());
+    qputenv("QT_QPA_PLATFORM", "offscreen:configfile=outputs.json");
     QGuiApplication app(argc, argv);
+    QDir::setCurrent(old);
     SurfaceTests tests;
     return QTest::qExec(&tests, argc, argv);
 }

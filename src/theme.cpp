@@ -8,6 +8,11 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#ifdef Q_OS_WIN
+#include <QGuiApplication>
+#include <QSettings>
+#include <QStyleHints>
+#endif
 #include <cmath>
 
 namespace {
@@ -46,6 +51,15 @@ double luminance(const QColor &c) {
 Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, const QString &hyprlandEvents)
     : QObject(parent),
       m_directory(directory.isEmpty() ? QDir::homePath() + "/.local/state/omarchy/current" : directory) {
+#ifdef Q_OS_WIN
+    if (directory.isEmpty()) {
+        m_system = true;
+        m_radius = 8;
+        connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, &m_debounce, qOverload<>(&QTimer::start));
+        connect(&m_systemPoll, &QTimer::timeout, this, &Theme::reload); // Accent changes have no Qt signal.
+        m_systemPoll.start(5000);
+    }
+#endif
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
@@ -106,6 +120,28 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, 
         m_events.connectToServer(events, QIODevice::ReadOnly);
     refreshRounding();
     reload();
+}
+
+// Windows has no Omarchy palette: use its accent color and light or dark mode.
+Theme::Palette Theme::systemPalette() {
+    Palette palette;
+#ifdef Q_OS_WIN
+    const QString root = "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\";
+    palette.light = QSettings(root + "CurrentVersion\\Themes\\Personalize", QSettings::NativeFormat)
+                        .value("AppsUseLightTheme", 0).toInt() != 0;
+    bool ok = false;
+    // Stored as 0xAABBGGRR.
+    const quint32 raw = QSettings(root + "DWM", QSettings::NativeFormat).value("AccentColor").toUInt(&ok);
+    QColor accent = ok ? QColor(raw & 255, raw >> 8 & 255, raw >> 16 & 255) : QColor("#4cc2ff");
+    // Keep a dark accent readable on the dark surface, and the reverse.
+    if (!palette.light && accent.lightnessF() < 0.6)
+        accent.setHslF(accent.hslHueF(), accent.hslSaturationF(), 0.68);
+    else if (palette.light && accent.lightnessF() > 0.5)
+        accent.setHslF(accent.hslHueF(), accent.hslSaturationF(), 0.38);
+    palette.colors = {{"accent", accent}, {"background", palette.light ? "#f3f3f3" : "#202020"},
+                      {"foreground", palette.light ? "#1b1b1b" : "#ffffff"}};
+#endif
+    return palette;
 }
 
 Theme::~Theme() {
@@ -195,7 +231,7 @@ void Theme::reload() {
     // re-arm after every change. Watching the nearest existing ancestor means
     // installing Omarchy later works without restarting the app.
     QString ancestor = m_directory;
-    while (!QFileInfo::exists(ancestor) && ancestor != "/")
+    while (!QFileInfo::exists(ancestor) && ancestor != QFileInfo(ancestor).absolutePath())
         ancestor = QFileInfo(ancestor).absolutePath();
     QStringList candidates{ancestor, QFileInfo(ancestor).absolutePath(), m_directory,
                            m_directory + "/theme", m_directory + "/theme/colors.toml"};
@@ -204,7 +240,7 @@ void Theme::reload() {
         if (QFileInfo::exists(path))
             m_watcher.addPath(path);
 
-    const Palette palette = readThemeColors(m_directory + "/theme/colors.toml");
+    const Palette palette = m_system ? systemPalette() : readThemeColors(m_directory + "/theme/colors.toml");
     const bool light = palette.colors.isEmpty() ? false : palette.light;
     if (palette.colors != m_colors || light != m_light) {
         m_colors = palette.colors;
