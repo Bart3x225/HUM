@@ -7,6 +7,7 @@
 #include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QUrlQuery>
 #include <algorithm>
@@ -71,6 +72,9 @@ Lyrics::Lyrics(Backend &owner, QNetworkAccessManager *manager) : b(owner), netwo
     boundary.setSingleShot(true);
     boundary.setTimerType(Qt::PreciseTimer);
     connect(&boundary, &QTimer::timeout, this, &Lyrics::publish);
+    retry.setObjectName("retryDeadline");
+    retry.setSingleShot(true);
+    connect(&retry, &QTimer::timeout, this, [this] { fetch(b.data.value("media").toMap()); });
     connect(&b, &Backend::changed, this, &Lyrics::sync);
     b.put("lyrics", QVariantMap {});
     sync();
@@ -97,6 +101,8 @@ void Lyrics::sync()
     if (track != key) {
         track = key;
         lines.clear();
+        retry.stop();
+        retries = 0;
         if (pending) {
             auto *old = pending.data();
             pending.clear();
@@ -117,6 +123,10 @@ void Lyrics::fetch(const QVariantMap &media)
     if (artist.isEmpty() || title.isEmpty() || qRound64(duration) <= 0
         || artist.size() > 512 || title.size() > 512 || album.size() > 512)
         return;
+    if (!quiet.hasExpired()) {
+        retry.start(int(quiet.remainingTime()) + 1);
+        return;
+    }
     const bool search = album.isEmpty();
     QUrl url(search ? "https://lrclib.net/api/search" : "https://lrclib.net/api/get");
     QUrlQuery query;
@@ -138,6 +148,10 @@ void Lyrics::fetch(const QVariantMap &media)
     request.setAttribute(QNetworkRequest::AuthenticationReuseAttribute, QNetworkRequest::Manual);
     if (!network)
         network = new QNetworkAccessManager(this);
+    // Aborting an HTTP/2 request keeps its connection. If that one is dead,
+    // every retry would time out on it as well.
+    if (retries)
+        network->clearConnectionCache();
     auto *reply = network->get(request);
     pending = reply;
     reply->setReadBufferSize(limit + 1);
@@ -151,9 +165,16 @@ void Lyrics::fetch(const QVariantMap &media)
         if (reply != pending)
             return;
         pending.clear();
-        if (reply->error() != QNetworkReply::NoError || reply->bytesAvailable() > limit
-            || reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200)
+        if (reply->bytesAvailable() > limit)
             return;
+        const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const bool failed = reply->error() != QNetworkReply::NoError;
+        if (failed || status != 200) {
+            // Other statuses, in particular 404, are the final answer for this track.
+            if (status == 408 || status == 429 || status >= 500 || (failed && (!status || status == 200)))
+                retryLater(reply->rawHeader("Retry-After").toInt());
+            return;
+        }
         const auto json = QJsonDocument::fromJson(reply->read(limit + 1));
         const auto song = search ? uniqueMatch(json.array(), artist, title, duration) : json.object();
         if (song.value("instrumental").toBool())
@@ -161,6 +182,18 @@ void Lyrics::fetch(const QVariantMap &media)
         lines = parseLrc(song.value("syncedLyrics").toString());
         publish();
     });
+}
+
+void Lyrics::retryLater(int seconds)
+{
+    static constexpr int delays[] { 1000, 4000, 15000 };
+    if (seconds > 0) {
+        // LRCLIB asks for some jitter on top of Retry-After.
+        const int wait = 1000 * qMin(seconds, 3600);
+        quiet.setRemainingTime(wait + QRandomGenerator::global()->bounded(wait / 4));
+    }
+    if (retries < int(std::size(delays)))
+        retry.start(qMax<int>(delays[retries++], quiet.remainingTime()));
 }
 
 qint64 Lyrics::estimatedPosition() const
