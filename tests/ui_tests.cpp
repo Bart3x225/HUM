@@ -712,7 +712,7 @@ private slots:
             while (i && !i->property("slot").isValid()) i = i->parentItem();
             return i ? i->mapRectToScene(i->boundingRect()) : QRectF();
         };
-        const QStringList all {"styleBox", "glow", "sparks", "sensitivity", "follow", "web", "toggleKey"};
+        const QStringList all {"styleBox", "glow", "sparks", "sensitivity", "follow", "web", "toggleKey", "updates"};
         ui.language("pl");
         for (int width : {1582, 1120, 760, 360}) {
             ui.window->resize(width, 856);
@@ -730,6 +730,35 @@ private slots:
             QVERIFY2(left < 30 && width - right < 45, qPrintable(QString("%1: %2..%3").arg(width).arg(left).arg(right)));
             ui.capture(QString("tiles-%1").arg(width));
         }
+    }
+
+    void updateButton()
+    {
+        Scene ui("Settings");
+        QVERIFY(ui.window && QTest::qWaitForWindowExposed(ui.window));
+        ui.window->resize(1582, 856); // Everything fits without scrolling.
+        QTest::qWait(60);
+        QSignalSpy actions(&ui.backend, &Backend::action);
+        auto *button = ui.item("updateButton");
+        QVERIFY(button);
+        QCOMPARE(button->property("text").toString(), "Check now");
+        ui.capture("update-none");
+        ui.click("updateButton");
+        QCOMPARE(actions.size(), 1);
+        QCOMPARE(actions.takeLast().first().toString(), "checkUpdate");
+        ui.backend.put("update", QVariantMap {{"state", "downloading"}, {"version", "9.9.9"}});
+        QVERIFY(!button->isEnabled());
+        ui.backend.put("update", QVariantMap {{"state", "ready"}, {"version", "9.9.9"}});
+        QCOMPARE(button->property("text").toString(), "Update");
+        QVERIFY(ui.item("updateStatus")->property("text").toString().contains("9.9.9"));
+        ui.capture("update-ready");
+        ui.click("updateButton");
+        QCOMPARE(actions.size(), 1);
+        QCOMPARE(actions.takeLast().first().toString(), "update");
+        ui.item("updates")->setProperty("checked", false);
+        ui.click("apply");
+        ui.prefs.load();
+        QCOMPARE(ui.prefs.cfg["updates"].toBool(), false);
     }
 
     void languageSwitch()

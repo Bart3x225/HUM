@@ -4,6 +4,7 @@ Unicode true
 !include LogicLib.nsh
 !include x64.nsh
 !include WinVer.nsh
+!include FileFunc.nsh
 
 Name "HUM"
 OutFile "${OUTPUT}"
@@ -99,6 +100,13 @@ Section
   WriteRegDWORD HKCU "${UNKEY}" "EstimatedSize" ${SIZE}
   WriteRegDWORD HKCU "${UNKEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNKEY}" "NoRepair" 1
+  ; HUM started this installer to update itself, so bring it back.
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/UPDATE" $1
+  ${IfNot} ${Errors}
+    Exec '"$INSTDIR\hum.exe" start'
+  ${EndIf}
 SectionEnd
 
 Section "Uninstall"

@@ -17,7 +17,7 @@ public:
         : b(owner)
     {
     }
-    static QStringList commands() { return { "toggle", "expand", "safe", "screen", "prev", "play", "next", "quieter", "louder", "sys+", "sys-", "quit" }; }
+    static QStringList commands() { return { "toggle", "expand", "safe", "screen", "prev", "play", "next", "quieter", "louder", "sys+", "sys-", "update", "checkUpdate", "quit" }; }
 public slots:
     bool Send(QString cmd)
     {

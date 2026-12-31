@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(hum VERSION 0.2.2 LANGUAGES CXX)
+project(hum VERSION 0.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -53,11 +53,14 @@ else()
   pkg_check_modules(NATIVE REQUIRED IMPORTED_TARGET xcb xcb-shape wayland-client)
   target_link_libraries(hum_core PUBLIC Qt6::DBus LayerShellQt::Interface PkgConfig::NATIVE)
   target_link_libraries(hum PRIVATE KF6::StatusNotifierItem)
+  # Resolve every symbol at start, so the updater's `--version` trial catches a
+  # build that needs newer system libraries.
+  target_link_options(hum PRIVATE -Wl,-z,now)
 endif()
 
 # The tests load the real QML, so they carry the resources too.
 enable_testing()
-set(groups hum surface ui)
+set(groups hum surface ui update)
 if(WIN32)
   list(APPEND groups windows)
 else()
