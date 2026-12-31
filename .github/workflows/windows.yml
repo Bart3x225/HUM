@@ -38,7 +38,12 @@ jobs:
         run: ctest --test-dir build-windows --output-on-failure
 
       - name: Test the parts that need real Windows
-        run: build-windows/windows_tests.exe -v1 | grep -vE 'precise timer|^INFO'
+        # Qt Test does not write to a pipe here, so go through a file.
+        run: |
+          code=0
+          build-windows/windows_tests.exe -o windows-tests.txt,txt || code=$?
+          grep -v 'precise timer' windows-tests.txt
+          exit $code
 
       - name: Package
         run: python bin/windows-package build-windows "$(cygpath -m /ucrt64)"
