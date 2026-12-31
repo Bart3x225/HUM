@@ -61,7 +61,7 @@ void Backend::command(QString c)
         m = "hover";
     else if (c == "leave" && m == "hover")
         m = "compact";
-    else if (QStringList { "play", "next", "prev", "louder", "quieter", "sys+", "sys-", "settings", "screen" }.contains(c)) {
+    else if (QStringList { "play", "next", "prev", "louder", "quieter", "sys+", "sys-", "settings", "screen", "update", "checkUpdate" }.contains(c)) {
         emit action(c);
         return;
     }

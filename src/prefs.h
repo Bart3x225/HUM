@@ -50,7 +50,7 @@ public:
         { "motion", true }, { "hover", true }, { "https", true }, { "glow", true },
         { "glowStyle", "soft" }, { "glowStrength", 100 }, { "glowSize", 14 }, { "glowReact", 100 },
         { "sparks", false }, { "dust", false }, { "ripple", false }, { "particleAmount", 100 },
-        { "follow", false }, { "language", "auto" } };
+        { "follow", false }, { "language", "auto" }, { "updates", true } };
     QVariantMap cfg = defaults;
     QVariantMap values() const { return cfg; }
     Prefs(Backend& owner, QString file, QString loginFile = {})
@@ -133,7 +133,7 @@ public:
             if (!QRegularExpression("^#[0-9a-fA-F]{6}\\z").match(c[k].toString()).hasMatch())
                 return false;
         for (auto k : { "motion", "hover", "https", "glow", "autoHide", "lyrics",
-                       "sparks", "dust", "ripple", "follow" })
+                       "sparks", "dust", "ripple", "follow", "updates" })
             if (c[k].typeId() != QMetaType::Bool)
                 return false;
         const int minutes = QJsonValue::fromVariant(c["idleMinutes"]).toInt();
@@ -196,7 +196,7 @@ public:
         for (auto key : {"sensitivity", "expandKey", "toggleKey", "pulseBands", "pulseSensitivity",
                          "autoHide", "idleMinutes", "fontFamily", "scale", "lyrics",
                          "glowStyle", "glowStrength", "glowSize", "glowReact", "sparks", "dust", "ripple",
-                         "particleAmount", "follow", "language"})
+                         "particleAmount", "follow", "language", "updates"})
             if (!data.contains(key)) data.insert(key, defaults.value(key));
         apply(data);
     }

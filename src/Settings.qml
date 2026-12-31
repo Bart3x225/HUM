@@ -53,7 +53,7 @@ ApplicationWindow {
         glowSize: Math.round(glowSize.value), glowReact: Math.round(glowReact.value),
         sparks: sparksBox.checked, dust: dustBox.checked, ripple: rippleBox.checked,
         particleAmount: Math.round(amount.value), follow: followBox.checked,
-        language: languages[languageBox.currentIndex]
+        language: languages[languageBox.currentIndex], updates: updatesBox.checked
     })
     onDraftChanged: { failed = false; applied = false }
 
@@ -452,12 +452,12 @@ ApplicationWindow {
                 readonly property real columnWidth: (width - gutter - gap * (columns - 1)) / columns
                 // Fixed places per column count: opening an option never reshuffles tiles.
                 readonly property var plan: [
-                    [[0, 1, 2, 3, 4, 5, 6]],
-                    [[0, 3, 6], [1, 2, 4, 5]],
-                    [[0, 4], [1, 2, 6], [3, 5]],
-                    [[0, 6], [1, 2], [3, 5], [4]]
+                    [[0, 1, 2, 3, 4, 5, 6, 7]],
+                    [[0, 3, 6, 7], [1, 2, 4, 5]],
+                    [[0, 4], [1, 2, 6], [3, 5, 7]],
+                    [[0, 6], [1, 2], [3, 5], [4, 7]]
                 ][columns - 1]
-                readonly property var tiles: [lookTile, glowTile, particleTile, soundTile, behaviourTile, onlineTile, keysTile]
+                readonly property var tiles: [lookTile, glowTile, particleTile, soundTile, behaviourTile, onlineTile, keysTile, updatesTile]
                 function above(slot: int, column: int): real {
                     let y = 0
                     for (const other of plan[column] || []) {
@@ -734,6 +734,41 @@ ApplicationWindow {
                         text: qsTr("Allow HTTPS artwork")
                         detail: qsTr("Fetch covers from addresses supplied by the player.")
                         checked: win.initial.https
+                    }
+                }
+                Tile {
+                    id: updatesTile; slot: 7; title: qsTr("Updates")
+                    Toggle {
+                        id: updatesBox; objectName: "updates"
+                        text: qsTr("Download updates")
+                        detail: qsTr("Asks GitHub once a day. Installs only when you click Update.")
+                        checked: win.initial.updates
+                    }
+                    RowLayout {
+                        id: news
+                        readonly property var next: backend.s.update || ({})
+                        readonly property string phase: next.state || "none"
+                        readonly property bool found: phase === "ready" || phase === "page"
+                        Layout.fillWidth: true
+                        spacing: 10
+                        Caption {
+                            objectName: "updateStatus"
+                            Layout.fillWidth: true
+                            color: news.found ? win.ink : win.secondary
+                            text: news.phase === "checking" ? qsTr("Checking…")
+                                : news.phase === "downloading" ? qsTr("Downloading HUM %1…").arg(news.next.version)
+                                : news.found ? qsTr("HUM %1 is ready").arg(news.next.version)
+                                : news.phase === "failed" ? qsTr("Could not check for updates.")
+                                : qsTr("Installed: HUM %1").arg(Qt.application.version)
+                        }
+                        ActionButton {
+                            objectName: "updateButton"
+                            primary: news.found
+                            enabled: news.phase !== "checking" && news.phase !== "downloading"
+                            opacity: enabled ? 1 : 0.5
+                            text: news.found ? qsTr("Update") : qsTr("Check now")
+                            onClicked: backend.command(news.found ? "update" : "checkUpdate")
+                        }
                     }
                 }
                 Tile {

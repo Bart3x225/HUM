@@ -53,6 +53,14 @@ Na Omarchy skopiuj blok z [share/hum-bindings.lua](share/hum-bindings.lua) do `~
 
 W rozwiniętym widoku przeciągnij nagłówek, aby przesunąć kartę. Ikona monitora przenosi ją na kolejny ekran. Górny pasek pokazuje czas utworu i pozwala przewijać, dolny zmienia głośność odtwarzacza, nie całego systemu. Funkcje zależą od obsługi MPRIS przez odtwarzacz. **Czułość słupków** (50–300%, domyślnie 175%) zmienia tylko wizualizację, nie głośność muzyki.
 
+## Aktualizacje
+
+HUM raz dziennie pyta GitHuba o nowe wydanie i pobiera je w tle. Instaluje je dopiero, gdy wybierzesz **Aktualizuj** w menu zasobnika lub w **Ustawienia → Aktualizacje**, a potem uruchamia się w tym samym miejscu. Każdy plik jest porównywany z sumą SHA-256 podaną przez GitHuba.
+
+- **Linux:** gotowy plik jest zbudowany dla aktualnego Archa i Omarchy. HUM najpierw sprawdza, czy uruchamia się on w Twoim systemie. Jeśli nie, zostawia obecną wersję i otwiera stronę wydania. Działa to dla programu zainstalowanego w katalogu domowym. Poprzednia wersja zostaje w `~/.local/state/hum/previous`.
+- **Windows:** działa dla wersji z instalatora. Wersja przenośna tylko informuje o nowym wydaniu.
+- Wyłącz **Pobieraj aktualizacje**, aby zatrzymać codzienne zapytanie. GitHub widzi Twój adres IP i wersję HUM.
+
 ## Autostart
 
 W **Ustawieniach** włącz **Uruchamiaj po zalogowaniu** i kliknij **Zastosuj** lub **Zapisz**. Przy następnym logowaniu HUM pokaże zwiniętą kartę. Domyślnie autostart jest wyłączony. Na pulpitach z obsługą XDG Autostart, w tym Omarchy, HUM zarządza własnym wpisem `~/.config/autostart/hum.desktop`. Wyłączenie opcji usuwa ten wpis bez zamykania aplikacji. Jeśli Twój menedżer okien nie obsługuje XDG Autostart, dodaj `hum start` do jego poleceń startowych.
@@ -85,6 +93,7 @@ W **Ustawienia → Pasma pulsu** wybierz dowolne z 12 pasm lub użyj przycisków
 | `hum prev`, `hum play`, `hum next` | Transport MPRIS. |
 | `hum quieter`, `hum louder` | Głośność odtwarzacza, jeśli dostępna. |
 | `hum sys-`, `hum sys+` | Głośność całego domyślnego wyjścia PipeWire. |
+| `hum checkUpdate`, `hum update` | Sprawdź nową wersję, zainstaluj pobraną. |
 | `hum quit` | Zakończ proces. |
 
 ## Pliki i prywatność

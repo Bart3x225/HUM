@@ -18,6 +18,14 @@ struct Tray {
 #else
     KStatusNotifierItem item;
 #endif
+    void tell(const QString &title, const QString &text)
+    {
+#ifdef Q_OS_WIN
+        item.showMessage(title, text);
+#else
+        item.showMessage(title, text, "hum");
+#endif
+    }
     Tray(Backend &b, Remote &remote, Translator &translator)
     {
 #ifdef Q_OS_WIN
@@ -44,18 +52,29 @@ struct Tray {
         safe->setChecked(b.data.value("safe").toBool());
         QObject::connect(&b, &Backend::safeChanged, safe, &QAction::setChecked);
         auto *settings = button("settings");
+        auto *update = button("update");
         menu->addSeparator();
         auto *quit = button("quit");
-        auto translate = [=] {
+        auto translate = [=, &b] {
             toggle->setText(QObject::tr("Show / hide"));
             expand->setText(QObject::tr("Expand / collapse"));
             safe->setText(QObject::tr("Safe mode"));
             settings->setText(QObject::tr("Settings"));
             quit->setText(QObject::tr("Quit HUM"));
+            const auto next = b.data.value("update").toMap();
+            const auto state = next.value("state");
+            update->setText(QObject::tr("Update to %1").arg(next.value("version").toString()));
+            update->setVisible(state == "ready" || state == "page");
         };
         translate();
         QObject::connect(&translator, &Translator::changed, menu, translate);
-        for (auto *action : {toggle, expand, safe, settings})
+        QObject::connect(&b, &Backend::changed, menu, [translate, &b, last = QVariant()]() mutable {
+            if (const auto next = b.data.value("update"); next != last) {
+                last = next;
+                translate();
+            }
+        });
+        for (auto *action : {toggle, expand, safe, settings, update})
             QObject::connect(action, &QAction::triggered, &b, [action, &b] { b.command(action->objectName()); });
         QObject::connect(quit, &QAction::triggered, &remote, [&remote] { remote.Send("quit"); });
 #ifdef Q_OS_WIN

@@ -61,6 +61,14 @@ Both commands can start HUM. **The shortcuts require a one-time setup:**
 
 Drag the expanded card by its header. The monitor icon moves it to the next screen. The upper slider seeks through the track; the lower one changes only the player's volume. Click the tray icon to toggle the card, or right-click for settings and quit. Hiding the card keeps the tray icon available.
 
+## Updates
+
+HUM asks GitHub for a new release once a day and downloads it in the background. It installs only when you choose **Update** in the tray menu or in **Settings → Updates**, then starts again in the same place. Every download is checked against the SHA-256 published by GitHub.
+
+- **Linux:** the ready-made file is built for current Arch and Omarchy. HUM first checks that it starts on your system and otherwise keeps your version and opens the release page. This works for a copy installed in your home folder. The previous program stays in `~/.local/state/hum/previous`.
+- **Windows:** works for the installer. The portable version only tells you about a new release.
+- Turn off **Download updates** to stop the daily request. GitHub sees your IP address and HUM's version.
+
 ## Start at login
 
 In **Settings**, turn on **Start at login** and click **Apply** or **Save**. HUM will open as a compact card the next time you sign in. This is off by default. On desktops with XDG Autostart support, including Omarchy, HUM manages its own `~/.config/autostart/hum.desktop` entry. Turning the switch off removes that entry without closing the running app. If your window manager does not support XDG Autostart, add `hum start` to its startup commands instead.
@@ -97,6 +105,7 @@ Settings live in `$XDG_CONFIG_HOME/hum/config.json` (default `~/.config/hum/conf
 | `hum prev`, `hum play`, `hum next` | Previous track, play/pause, next track. |
 | `hum quieter`, `hum louder` | Adjust player volume. |
 | `hum sys-`, `hum sys+` | Adjust the default system output volume. |
+| `hum checkUpdate`, `hum update` | Look for a new version, install the downloaded one. |
 | `hum quit` | Exit HUM. |
 
 ## Test fullscreen input

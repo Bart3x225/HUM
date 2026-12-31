@@ -235,7 +235,7 @@ private slots:
         // A file from before these options keeps working.
         auto old = p.cfg;
         for (auto k : {"glowStyle", "glowStrength", "glowSize", "glowReact", "sparks", "dust", "ripple",
-                       "particleAmount", "follow", "language"}) old.remove(k);
+                       "particleAmount", "follow", "language", "updates"}) old.remove(k);
         old["radius"] = 9;
         QFile f(p.path);
         QVERIFY(f.open(QIODevice::WriteOnly));

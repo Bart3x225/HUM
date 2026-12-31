@@ -19,6 +19,7 @@
 #include "surface.h"
 #include "theme.h"
 #include "translator.h"
+#include "update.h"
 #ifdef Q_OS_WIN
 #include "windows/audio.h"
 #include "windows/focus.h"
@@ -35,9 +36,17 @@ using Players = WinPlayers;
 #include "players.h"
 #endif
 #include <memory>
+#ifndef Q_OS_WIN
+#include <unistd.h>
+static QByteArray restartPath;
+#endif
 
-int main(int argc, char* argv[])
+static int run(int argc, char* argv[])
 {
+    if (argc == 2 && QByteArray(argv[1]) == "--version") {
+        QTextStream(stdout) << "HUM " HUM_VERSION "\n";
+        return 0;
+    }
     if (argc == 2 && (QByteArray(argv[1]) == "--help" || QByteArray(argv[1]) == "-h")) {
         QTextStream(stdout) << "HUM — Heads Up Music\nhum settings | start | " << Remote::commands().join(" | ") << "\n";
         return 0;
@@ -186,6 +195,7 @@ int main(int argc, char* argv[])
     std::unique_ptr<Surface> surface;
     std::unique_ptr<Tray> tray;
     std::unique_ptr<Focus> focus;
+    std::unique_ptr<Updater> updater;
 #ifdef Q_OS_WIN
     std::unique_ptr<Hotkeys> hotkeys;
 #endif
@@ -217,6 +227,20 @@ int main(int argc, char* argv[])
                 if (c == "settings" && !QProcess::startDetached(QCoreApplication::applicationFilePath(), { "settings" }))
                     qWarning() << "HUM: cannot start settings";
             });
+            const auto target = Updater::target();
+            updater = std::make_unique<Updater>(backend, dir, target);
+#ifndef Q_OS_WIN
+            QObject::connect(updater.get(), &Updater::restart, &app, [&app, target] {
+                restartPath = QFile::encodeName(target.program);
+                // Give the name up now, or the new program would find it still taken.
+                QDBusConnection::sessionBus().unregisterService("eu.bartserver.HUM");
+                app.exit(Updater::restartCode);
+            });
+#endif
+            QObject::connect(updater.get(), &Updater::available, &app, [&tray](const QString &version) {
+                if (tray)
+                    tray->tell(QObject::tr("HUM %1 is ready").arg(version), QObject::tr("Choose Update in the tray menu or in Settings."));
+            });
             remote.Send(startOnly ? QStringLiteral("toggle") : cmd);
             if (app.platformName() != "offscreen")
                 tray = std::make_unique<Tray>(backend, remote, translator);
@@ -225,12 +249,37 @@ int main(int argc, char* argv[])
             auto bind = [&prefs, &hotkeys, &tray] {
                 const auto failed = hotkeys->set({prefs.cfg["expandKey"].toString(), prefs.cfg["toggleKey"].toString()});
                 if (!failed.isEmpty() && tray)
-                    tray->item.showMessage("HUM · " + failed.join(", "), QObject::tr("This shortcut is already in use."));
+                    tray->tell("HUM · " + failed.join(", "), QObject::tr("This shortcut is already in use."));
             };
             QObject::connect(&prefs, &Prefs::updated, &app, bind);
             bind();
 #endif
         }
+    }
+    if (prefsOnly && !shot) {
+        // The running HUD downloads and installs; this window shows how far it is.
+        auto *poll = new QTimer(&app);
+        auto refresh = [&backend, dir = state + "/hum"] {
+            const bool ready = backend.data.value("update").toMap().value("state") == "ready";
+            backend.put("update", Updater::stored(dir));
+            // The update is in place, and this window still belongs to the old version.
+            if (ready && backend.data.value("update").toMap().value("state") == "none")
+                QCoreApplication::quit();
+        };
+        QObject::connect(poll, &QTimer::timeout, &app, refresh);
+        poll->start(500);
+        refresh();
+        QObject::connect(&backend, &Backend::action, &app, [service](const QString &command) {
+            if (command != "update" && command != "checkUpdate")
+                return;
+#ifdef Q_OS_WIN
+            Ipc::send(command);
+#else
+            auto request = QDBusMessage::createMethodCall(service, "/HUM", service, "Send");
+            request << command;
+            QDBusConnection::sessionBus().asyncCall(request);
+#endif
+        });
     }
     // `omarchy agent look app` runs the app offscreen with these set, to see
     // the window without a display: size it to OMARCHY_LOOK_SIZE when given,
@@ -265,4 +314,18 @@ int main(int argc, char* argv[])
     }
 
     return app.exec();
+}
+
+int main(int argc, char* argv[])
+{
+    const int code = run(argc, argv);
+#ifndef Q_OS_WIN
+    // After an update, become the new program. The process stays the same, so a
+    // service manager that started HUM does not notice.
+    if (code == Updater::restartCode && !restartPath.isEmpty()) {
+        execl(restartPath.constData(), "hum", "start", nullptr);
+        return 1;
+    }
+#endif
+    return code;
 }
