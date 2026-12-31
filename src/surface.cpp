@@ -510,7 +510,9 @@ void Surface::applyInput()
 {
 #ifdef Q_OS_WIN
     if (desktop) {
-        // Qt's own flag stays on, so a recreated window starts click-through.
+        // Qt drops every mouse event of a window with this flag, even those that
+        // Windows delivers. trackPointer() handles the space around the card.
+        window.setFlag(Qt::WindowTransparentForInput, region.isEmpty());
         region.isEmpty() ? pointer.stop() : pointer.start();
         trackPointer();
         return;
