@@ -25,7 +25,7 @@ cmake --install build --prefix "$HOME/.local"
 The first command installs dependencies. `bin/test` builds HUM and runs the tests. The install step adds the executable, launcher entry and icon under `~/.local`. If `hum` is not on your `PATH`, use `~/.local/bin/hum`.
 
 - **Display:** Wayland with the layer-shell protocol, or X11 with the Shape extension. Games that bypass the compositor may hide the overlay.
-- **Audio:** HUM uses `pactl` and `parec --monitor-stream` to visualize only the active MPRIS player. It matches one playback stream by process ID or application identity. If none or several match, the spectrum and pulse stop. It never falls back to the system mix or microphone. Browser tabs sharing one stream cannot be separated. Use PulseAudio or PipeWire with `pipewire-pulse`. System volume commands use `wpctl`.
+- **Audio:** HUM uses `pactl` and `parec --monitor-stream` to visualize only the active MPRIS player. It finds the player by process ID, including a browser's own audio process, or by a unique application name. If nothing matches clearly, the spectrum and pulse stop. It never falls back to the system mix or microphone. Browser tabs cannot be separated, so HUM listens to all tabs that play sound. Use PulseAudio or PipeWire with `pipewire-pulse`. System volume commands use `wpctl`.
 - **Playback:** track details and controls come from MPRIS. Seeking and player volume are available only when the player supports them.
 
 ## Windows 10 and 11

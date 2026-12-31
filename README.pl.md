@@ -24,7 +24,7 @@ cmake --install build --prefix "$HOME/.local"
 
 Pierwsze polecenie instaluje zależności. `bin/test` buduje HUM i uruchamia testy. Instalacja dodaje program, wpis w menu i ikonę w `~/.local`. Jeśli `hum` nie jest w `PATH`, użyj `~/.local/bin/hum`.
 
-HUM wymaga Waylanda z protokołem layer-shell albo X11 z rozszerzeniem Shape. Do wizualizacji używa `pactl` i `parec --monitor-stream` z PulseAudio lub PipeWire z `pipewire-pulse`. HUM wybiera pojedynczy strumień aktywnego odtwarzacza MPRIS po identyfikatorze procesu lub nazwie aplikacji. Jeśli nie ma dopasowania albo jest ich kilka, słupki i puls gasną. HUM nie przełącza się na miks systemu ani mikrofon. Nie rozdzieli kart przeglądarki, jeśli używają wspólnego strumienia. Polecenia głośności systemowej korzystają z `wpctl`.
+HUM wymaga Waylanda z protokołem layer-shell albo X11 z rozszerzeniem Shape. Do wizualizacji używa `pactl` i `parec --monitor-stream` z PulseAudio lub PipeWire z `pipewire-pulse`. HUM znajduje odtwarzacz MPRIS po identyfikatorze procesu, także po osobnym procesie dźwięku przeglądarki, albo po jednoznacznej nazwie aplikacji. Jeśli nie ma pewnego dopasowania, słupki i puls gasną. HUM nie przełącza się na miks systemu ani mikrofon. Nie da się rozdzielić kart przeglądarki, więc HUM słucha wszystkich, które odtwarzają dźwięk. Polecenia głośności systemowej korzystają z `wpctl`.
 
 ## Windows 10 i 11
 

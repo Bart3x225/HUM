@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QtEndian>
 
 namespace {
 // Command name and parent of a process.
@@ -36,7 +37,7 @@ bool childOf(qint64 pid, qint64 player)
 
 // Pulse clients may have no process id (notably Spotify on PipeWire).
 // Prefer a unique PID; otherwise require an exact app identity, never a substring.
-qint64 matchStream(const QJsonArray &inputs, const QStringList &source)
+QList<qint64> matchStreams(const QJsonArray &inputs, const QStringList &source)
 {
     const auto pid = source.value(2);
     QStringList names {source.value(0).section('.', 3, 3), source.value(1)};
@@ -64,8 +65,11 @@ qint64 matchStream(const QJsonArray &inputs, const QStringList &source)
             }
         }
     }
-    const auto &matches = !byPid.isEmpty() ? byPid : !byChild.isEmpty() ? byChild : byName;
-    return matches.size() == 1 ? matches.first() : -1;
+    // Everything the player's own process plays is the player. A shared name may
+    // belong to another program, so that must be unique.
+    if (byPid.isEmpty() && byChild.isEmpty())
+        return byName.size() == 1 ? byName : QList<qint64> {};
+    return byPid.isEmpty() ? byChild : byPid;
 }
 }
 
@@ -87,26 +91,29 @@ Audio::Audio(Backend &owner) : b(owner), feed(owner)
             return;
         }
         const bool ok = status == QProcess::NormalExit && !code && doc.isArray();
-        select(ok ? matchStream(doc.array(), source) : -1);
+        select(ok ? matchStreams(doc.array(), source) : QList<qint64> {});
         if (!ok) b.put("audioError", true);
-        if (!probe.isActive()) probe.start(stream < 0 ? 1800 : 15000);
+        if (!probe.isActive()) probe.start(streams.isEmpty() ? 1800 : 15000);
     });
     connect(&lookup, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
         if (e != QProcess::FailedToStart || !active) return;
         deadline.stop();
-        select(-1);
+        select({});
         b.put("audioError", true);
         probe.start(2000);
     });
-    setup(recorder, "parec", {});
-    connect(&recorder, &QProcess::readyReadStandardOutput, this, [this] {
-        const auto bytes = recorder.readAllStandardOutput();
-        if (active && stream >= 0 && !recorder.stopping) {
-            idle.start(350);
-            consume(bytes);
-            b.put("audioError", false);
-        }
-    });
+    for (auto &recorder : recorders) {
+        setup(recorder, "parec", {}, &recorder);
+        connect(&recorder, &QProcess::readyReadStandardOutput, this, [this, &recorder] {
+            const auto bytes = recorder.readAllStandardOutput();
+            if (active && recorder.index >= 0 && !recorder.stopping) {
+                idle.start(350);
+                recorder.pcm += bytes;
+                mix();
+                b.put("audioError", false);
+            }
+        });
+    }
     auto env = QProcessEnvironment::systemEnvironment();
     env.insert("LC_ALL", "C");
     events.setProcessEnvironment(env);
@@ -116,11 +123,14 @@ Audio::Audio(Backend &owner) : b(owner), feed(owner)
             const auto line = events.readLine();
             if (!active || events.stopping) continue;
             if (line.contains("on server")) {
-                select(-1);
+                select({});
                 probe.start(250);
             } else if (line.contains("on sink-input")) {
-                if (line.contains("'remove'") && line.trimmed().endsWith("#" + QByteArray::number(stream)))
-                    select(-1);
+                if (line.contains("'remove'")) {
+                    auto left = streams;
+                    if (left.removeAll(line.trimmed().split('#').last().toLongLong()))
+                        select(left);
+                }
                 if (!probe.isActive() || probe.remainingTime() > 90) probe.start(90);
             }
         }
@@ -141,16 +151,53 @@ void Audio::discover()
     lookup.start("pactl", {"-f", "json", "list", "sink-inputs"});
 }
 
-void Audio::select(qint64 index)
+void Audio::select(QList<qint64> next)
 {
-    if (stream == index) return;
-    stream = index;
-    recorder.stop();
-    reset();
-    if (stream >= 0 && !recorder.stopping) recorder.start("parec", args(stream));
+    next = next.mid(qMax<qsizetype>(0, next.size() - qsizetype(std::size(recorders)))); // Newest last.
+    if (streams == next) return;
+    streams = next;
+    for (auto &recorder : recorders) {
+        if (recorder.index < 0 || next.removeAll(recorder.index))
+            continue; // Leave the streams that stay alone.
+        recorder.index = -1;
+        recorder.pcm.clear();
+        recorder.stop();
+    }
+    for (auto &recorder : recorders) {
+        if (recorder.index >= 0 || next.isEmpty())
+            continue;
+        recorder.index = next.takeFirst();
+        if (!recorder.stopping) recorder.start("parec", args(recorder.index));
+    }
+    if (streams.isEmpty()) reset();
 }
 
-void Audio::setup(Worker &worker, const QString &program, const QStringList &arguments)
+void Audio::mix()
+{
+    // Wait up to 100 ms for the slowest stream, then count it as silent.
+    constexpr qsizetype patience = 48000 / 10 * 2;
+    qsizetype shortest = -1, longest = 0;
+    for (const auto &recorder : recorders) {
+        if (recorder.index < 0) continue;
+        shortest = shortest < 0 ? recorder.pcm.size() : qMin(shortest, recorder.pcm.size());
+        longest = qMax(longest, recorder.pcm.size());
+    }
+    const auto count = qMax(shortest, longest - patience) / 2;
+    if (count <= 0) return;
+    QList<int> sum(count, 0);
+    for (auto &recorder : recorders) {
+        const auto own = qMin(count, recorder.pcm.size() / 2);
+        for (qsizetype i = 0; i < own; ++i)
+            sum[i] += qFromLittleEndian<qint16>(recorder.pcm.constData() + 2 * i);
+        recorder.pcm.remove(0, 2 * own);
+    }
+    QByteArray mixed(2 * count, Qt::Uninitialized);
+    for (qsizetype i = 0; i < count; ++i)
+        qToLittleEndian(qint16(qBound(-32768, sum[i], 32767)), mixed.data() + 2 * i);
+    consume(mixed);
+}
+
+void Audio::setup(Worker &worker, const QString &program, const QStringList &arguments, Recorder *recorder)
 {
     worker.setProgram(program);
     worker.setArguments(arguments);
@@ -159,18 +206,19 @@ void Audio::setup(Worker &worker, const QString &program, const QStringList &arg
     connect(&worker.retry, &QTimer::timeout, this, [this, &worker] {
         if (active && !worker.stopping) worker.start();
     });
-    auto stopped = [this, &worker] {
+    auto stopped = [this, &worker, recorder] {
         const bool expected = worker.stopping;
         worker.stopping = false;
         if (!active) return;
         if (&worker == &events) {
             worker.retry.start(expected ? 0 : 1500);
         } else if (expected) {
-            if (stream >= 0) recorder.start("parec", args(stream));
-        } else {
-            stream = -1;
-            reset();
-            b.put("audioError", true);
+            if (recorder->index >= 0) recorder->start("parec", args(recorder->index));
+        } else if (recorder->index >= 0) {
+            auto left = streams;
+            left.removeAll(recorder->index);
+            select(left);
+            b.put("audioError", left.isEmpty());
             probe.start(1200); // Resolve again; a recycled index may belong to a game.
         }
     };
@@ -198,7 +246,7 @@ void Audio::sync()
     source = next;
     active = !source.isEmpty();
     probe.stop();
-    select(-1);
+    select({});
     b.put("audioError", false);
     if (!active) {
         events.stop();
@@ -211,7 +259,10 @@ void Audio::sync()
 
 Audio::~Audio()
 {
-    for (auto *worker : {&lookup, static_cast<QProcess *>(&recorder), static_cast<QProcess *>(&events)}) {
+    QList<QProcess *> workers {&lookup, &events};
+    for (auto &recorder : recorders)
+        workers << &recorder;
+    for (auto *worker : std::as_const(workers)) {
         worker->disconnect(this);
         if (worker->state() != QProcess::NotRunning) {
             worker->kill();

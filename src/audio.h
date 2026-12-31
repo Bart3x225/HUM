@@ -22,15 +22,22 @@ private:
     };
     Backend &b;
     Feed feed;
-    Worker recorder, events;
+    // One per stream of the player; a browser has one for every tab with sound.
+    struct Recorder : Worker {
+        qint64 index = -1;
+        QByteArray pcm;
+    };
+    Recorder recorders[4];
+    Worker events;
     QProcess lookup;
     QTimer idle, probe, deadline;
     QStringList source, requested;
-    qint64 stream = -1;
-    void select(qint64 index);
+    QList<qint64> streams;
+    void select(QList<qint64> next);
+    void mix();
     void discover();
     bool active = false;
 
-    void setup(Worker &worker, const QString &program, const QStringList &arguments);
+    void setup(Worker &worker, const QString &program, const QStringList &arguments, Recorder *recorder = nullptr);
     void sync();
 };

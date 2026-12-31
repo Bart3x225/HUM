@@ -307,6 +307,34 @@ printf '%s' '[{"index":8,"properties":{"application.name":"Spotify","application
         browser.waitForFinished();
     }
 
+    void mixesAllStreamsOfThePlayer()
+    {
+        // A browser with two tabs has two streams, and nothing tells which one MPRIS means.
+        QFile pcm(tools.filePath("tone"));
+        QVERIFY(pcm.open(QIODevice::WriteOnly));
+        pcm.write(tone(4).repeated(20));
+        pcm.close();
+        fake("pactl", R"(if [[ $1 == subscribe ]]; then read -r line; exit; fi
+printf '%s' '[{"index":8,"properties":{"application.process.id":"37"}},{"index":9,"properties":{"application.process.id":"37"}},{"index":10,"properties":{"application.process.id":"51"}}]')");
+        // The quiet tab sends silence, or nothing at all.
+        for (const QByteArray quiet : {"printf '%40960s' '' | /usr/bin/tr ' ' '\\0'", ":"}) {
+            QFile::remove(tools.filePath("parec.pids"));
+            fake("parec", "echo \"$*\" >> \"$0.args\"\ncase \"$*\" in *monitor-stream=8\\ *) " + quiet
+                + ";; *) /usr/bin/cat \"${0%/*}/tone\";; esac\nread -r line");
+            Backend b;
+            auto m = player();
+            m["pid"] = 37;
+            b.put("media", m);
+            Audio audio(b);
+            b.command("toggle");
+            QTRY_VERIFY_WITH_TIMEOUT(b.data["frame"].toMap()["level"].toDouble() > 0.05, 1000);
+            QCOMPARE(pids("parec").size(), 2);
+            QFile args(tools.filePath("parec.args"));
+            QVERIFY(args.open(QIODevice::ReadOnly));
+            QVERIFY(!args.readAll().contains("monitor-stream=10 "));
+        }
+    }
+
     void visibleOnly()
     {
         Backend b;
