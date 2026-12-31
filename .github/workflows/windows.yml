@@ -37,18 +37,18 @@ jobs:
       - name: Test
         run: ctest --test-dir build-windows --output-on-failure
 
-      - name: Test the parts that need real Windows
-        # Qt Test does not write to a pipe here, so go through a file.
+      - name: Show the results
+        if: success() || failure()
         run: |
-          code=0
-          build-windows/windows_tests.exe -o windows-tests.txt,txt || code=$?
-          grep -v 'precise timer' windows-tests.txt
-          exit $code
+          grep -v 'precise timer' build-windows/windows_tests.txt
+          grep -hA4 '^FAIL' build-windows/*_tests.txt || true
 
       - name: Package
+        if: success() || failure()
         run: python bin/windows-package build-windows "$(cygpath -m /ucrt64)"
 
       - name: Install and run the package
+        if: success() || failure()
         shell: pwsh
         run: |
           $env:PATH = "$(C:\msys64\usr\bin\cygpath.exe -w /ucrt64/bin 2>$null);$env:RUNNER_TEMP\msys64\ucrt64\bin;$env:PATH"
