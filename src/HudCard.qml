@@ -15,14 +15,25 @@ Item {
     property string errorText
     readonly property bool motion: cfg.motion !== false
     readonly property real pulse: motion ? Math.min(1, Math.max(0, frame.pulse || 0)) : 0
+    readonly property string face: cfg.fontFamily || "Noto Sans"
+    readonly property var colors: ({
+        dusk:   ["#241e3d", "#faf5ff", "#c2a6ff"],
+        lagoon: ["#082a34", "#e4fffc", "#59e5d1"],
+        peach:  ["#3d2026", "#fff1e9", "#ffab85"],
+        matcha: ["#192e29", "#f3ffe5", "#badf88"],
+        paper:  ["#fff5df", "#302936", "#9c4442"],
+        mono:   ["#141416", "#f7f7fa", "#c5c6cf"]
+    })[cfg.palette] || null
+    readonly property bool halo: cfg.style === "halo"
     readonly property bool manual: cfg.palette === "manual"
     readonly property bool cover: cfg.palette === "cover" && !!art.tint
     readonly property bool glass: cfg.style === "glass"
-    readonly property real curve: cfg.style === "sharp" ? 0 : cfg.style === "modern" ? 11
+    readonly property real curve: cfg.style === "capsule" ? 32 : halo ? 18 : cfg.style === "duo" ? 16
+                                : cfg.style === "sharp" ? 0 : cfg.style === "modern" ? 11
                                 : cfg.style === "custom" ? cfg.radius : glass ? 30 : 23
-    readonly property color ink: manual ? cfg.fg : cover ? "white" : theme.foreground
-    readonly property color base: manual ? cfg.bg : cover ? Qt.tint(art.tint, "#b4000000") : theme.background
-    readonly property color accent: manual ? cfg.accent : cover ? Qt.tint(art.tint, "#77ffffff") : theme.accent
+    readonly property color ink: colors ? colors[1] : manual ? cfg.fg : cover ? "white" : theme.foreground
+    readonly property color base: colors ? colors[0] : manual ? cfg.bg : cover ? Qt.tint(art.tint, "#b4000000") : theme.background
+    readonly property color accent: colors ? colors[2] : manual ? cfg.accent : cover ? Qt.tint(art.tint, "#77ffffff") : theme.accent
     readonly property bool hasArt: !!art.image
     LayoutMirroring.enabled: Qt.locale(translator.language).textDirection === Qt.RightToLeft
     LayoutMirroring.childrenInherit: true
@@ -45,8 +56,22 @@ Item {
         radius: card.curve
         color: card.base
         opacity: card.glass ? 0.8 : (card.cfg.opacity || 95) / 100
-        border.color: Qt.alpha(card.ink, card.glass ? 0.34 : 0.12)
+        antialiasing: true
+        border.width: card.halo ? 1.5 : 1
+        border.color: card.halo ? Qt.alpha(card.accent, 0.85) : Qt.alpha(card.ink, card.glass ? 0.34 : 0.12)
         Behavior on color { ColorAnimation { duration: card.motion ? 270 : 0 } }
+    }
+    Rectangle {
+        visible: card.cfg.style === "duo"
+        anchors.fill: parent
+        radius: card.curve
+        antialiasing: true
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0; color: Qt.alpha(card.accent, 0.32) }
+            GradientStop { position: 0.5; color: Qt.alpha(card.accent, 0.03) }
+            GradientStop { position: 1; color: Qt.alpha(card.accent, 0.14) }
+        }
     }
     Rectangle {
         visible: card.glass
@@ -149,29 +174,23 @@ Item {
         width: 160
         y: Math.round((64 - height) / 2)
         spacing: 2
-        Text {
-            objectName: "track"
-            horizontalAlignment: Text.AlignLeft
+        MorphText {
+            label: "track"
+            motion: card.motion && card.opacity > 0
             width: parent.width
-            text: card.media.title || card.media.desktop || qsTr("System audio")
-            maximumLineCount: 1
-            elide: Text.ElideRight
-            textFormat: Text.PlainText
+            text: card.media.title || card.media.desktop || "HUM"
             color: card.ink
-            font { family: "Noto Sans"; pixelSize: 14; weight: Font.DemiBold }
+            font { family: card.face; pixelSize: 14; weight: Font.DemiBold }
         }
-        Text {
-            objectName: "artist"
-            horizontalAlignment: Text.AlignLeft
+        MorphText {
+            label: "artist"
+            motion: card.motion && card.opacity > 0 && !card.errorText && !card.hint
             width: parent.width
             text: card.errorText || card.hint || card.media.artist || (card.media.title ? card.media.desktop : "")
                   || (card.media.desktop ? (card.media.playing ? qsTr("Playing") : qsTr("Paused")) : qsTr("No player"))
-            maximumLineCount: 1
-            elide: Text.ElideRight
-            textFormat: Text.PlainText
             color: card.ink
             opacity: card.errorText || card.hint ? 1 : 0.74
-            font { family: "Noto Sans"; pixelSize: 12 }
+            font { family: card.face; pixelSize: 12 }
         }
     }
     Row {
@@ -188,7 +207,7 @@ Item {
                 width: 3
                 readonly property real strength: Math.min(1, Math.max(0, (card.frame.bars || [])[index] || 0))
                 // Soft gain keeps the tallest bars responsive instead of clipping them.
-                height: 3 + 32 * (1 - Math.pow(1 - strength, (card.cfg.sensitivity || 150) / 100))
+                height: 3 + 32 * (1 - Math.pow(1 - strength, (card.cfg.sensitivity || 175) / 100))
                 y: (36 - height) / 2
                 radius: 1.5
                 color: card.accent

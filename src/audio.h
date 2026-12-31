@@ -10,7 +10,7 @@ public:
     explicit Audio(Backend &owner);
     ~Audio() override;
 
-    static QStringList args();
+    static QStringList args(qint64 index);
     void consume(const QByteArray &chunk);
     void reset();
 
@@ -24,7 +24,12 @@ private:
     Meter meter;
     QByteArray buffer;
     Worker recorder, events;
-    QTimer idle;
+    QProcess lookup;
+    QTimer idle, probe, deadline;
+    QStringList source, requested;
+    qint64 stream = -1;
+    void select(qint64 index);
+    void discover();
     bool active = false;
 
     void setup(Worker &worker, const QString &program, const QStringList &arguments);

@@ -1,4 +1,4 @@
-// HuM — a non-activating media overlay.
+// HUM — a non-activating media overlay.
 
 #include <QApplication>
 #include "tray.h"
@@ -15,6 +15,7 @@
 #include "audio.h"
 #include "backend.h"
 #include "players.h"
+#include "lyrics.h"
 #include "prefs.h"
 #include "remote.h"
 #include "surface.h"
@@ -25,7 +26,7 @@
 int main(int argc, char* argv[])
 {
     if (argc == 2 && (QByteArray(argv[1]) == "--help" || QByteArray(argv[1]) == "-h")) {
-        QTextStream(stdout) << "HuM — Heads up music\nhum settings | start | " << Remote::commands().join(" | ") << "\n";
+        QTextStream(stdout) << "HUM — Heads Up Music\nhum settings | start | " << Remote::commands().join(" | ") << "\n";
         return 0;
     }
     // A client launched from a tty can still address an existing instance.
@@ -34,6 +35,7 @@ int main(int argc, char* argv[])
         qputenv("QT_QPA_PLATFORM", "offscreen");
     QApplication app(argc, argv);
     app.setApplicationName("hum");
+    app.setApplicationDisplayName("HUM");
     app.setApplicationVersion("0.1.0");
 
     // Matches the window to hum.desktop, so the compositor (Wayland app_id)
@@ -48,7 +50,7 @@ int main(int argc, char* argv[])
     const bool prefsOnly = cmd == "settings";
     const bool startOnly = cmd == "start";
     const bool shot = !qEnvironmentVariableIsEmpty("OMARCHY_LOOK_SCREENSHOT");
-    const QString service = "eu.bartserver.HuM";
+    const QString service = "eu.bartserver.HUM";
     if (app.arguments().size() > 2 || (!prefsOnly && !startOnly && !Remote::commands().contains(cmd))) {
         qWarning().noquote() << "hum settings |" << Remote::commands().join(" | ");
         return 2;
@@ -58,38 +60,38 @@ int main(int argc, char* argv[])
     auto bus = QDBusConnection::sessionBus();
     if (!prefsOnly && !shot) {
         if (!bus.isConnected()) {
-            qWarning() << "HuM: no session bus";
+            qWarning() << "HUM: no session bus";
             return 1;
         }
-        if (!bus.registerObject("/HuM", &remote, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties)) {
-            qWarning() << "HuM: cannot export IPC";
+        if (!bus.registerObject("/HUM", &remote, QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllProperties)) {
+            qWarning() << "HUM: cannot export IPC";
             return 1;
         }
         if (!bus.registerService(service)) {
             // A delayed login launch must not toggle a manually started HUD.
             if (startOnly)
                 return bus.interface()->isServiceRegistered(service).value() ? 0 : 1;
-            auto request = QDBusMessage::createMethodCall(service, "/HuM", service, "Send");
+            auto request = QDBusMessage::createMethodCall(service, "/HUM", service, "Send");
             request << cmd;
             QDBusReply<bool> r(bus.call(request, QDBus::Block, 2500));
             if (!r.isValid() || !r.value()) {
-                qWarning() << "HuM: command rejected";
+                qWarning() << "HUM: command rejected";
                 return 1;
             }
             return 0;
         }
         if (!startOnly && cmd != "toggle" && cmd != "expand") {
-            qWarning() << "HuM: use start, toggle or expand";
+            qWarning() << "HUM: use start, toggle or expand";
             return 1;
         }
         if (app.platformName().startsWith("wayland") && !hasLayer()) {
-            qWarning() << "HuM: zwlr_layer_shell_v1 unavailable";
+            qWarning() << "HUM: zwlr_layer_shell_v1 unavailable";
             return 1;
         }
         app.setQuitOnLastWindowClosed(false);
     }
     if (noDisplay && !shot) {
-        qWarning() << "HuM: run from a desktop session";
+        qWarning() << "HUM: run from a desktop session";
         return 1;
     }
 
@@ -145,14 +147,16 @@ int main(int argc, char* argv[])
 
             const auto dir = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + "/hum";
             if (!QDir().mkpath(dir))
-                qWarning() << "HuM: cannot create state directory";
+                qWarning() << "HUM: cannot create state directory";
             surface = std::make_unique<Surface>(*w, backend, dir + "/position.ini");
             art = std::make_unique<Art>(backend);
             players = std::make_unique<Players>(backend);
+            auto *lyrics = new Lyrics(backend);
+            lyrics->setParent(&backend);
             audio = std::make_unique<Audio>(backend);
             QObject::connect(&backend, &Backend::action, &app, [](QString c) {
                 if (c == "settings" && !QProcess::startDetached(QCoreApplication::applicationFilePath(), { "settings" }))
-                    qWarning() << "HuM: cannot start settings";
+                    qWarning() << "HUM: cannot start settings";
             });
             remote.Send(startOnly ? QStringLiteral("toggle") : cmd);
             if (app.platformName() != "offscreen")

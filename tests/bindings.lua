@@ -19,4 +19,4 @@ for _, val in ipairs({"SUPER+M;bad", "M", "SUPER+F25", "SUPER+SUPER+F1", "SUPER+
   keys = loadBinds('{"toggleKey":"' .. val .. '"}')
   assert(keys["SUPER + SHIFT + CTRL + M"]:match("hum toggle$"))
 end
-print("HuM shortcuts OK")
+print("HUM shortcuts OK")

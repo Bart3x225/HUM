@@ -5,12 +5,12 @@ export XDG_CONFIG_HOME="$PWD/session-config" XDG_STATE_HOME="$PWD/session-state"
 export PULSE_SERVER="unix:$PWD/no-pulse"
 unset HYPRLAND_INSTANCE_SIGNATURE OMARCHY_LOOK_SCREENSHOT
 app=$1
-service=eu.bartserver.HuM
+service=eu.bartserver.HUM
 "$app" start 2>session.log & pid=$!
 trap 'kill "$pid" 2>/dev/null || true; cat session.log' EXIT
 gdbus wait --session --timeout 5 "$service"
 mode() {
-    current=$(gdbus call --session --dest "$service" --object-path /HuM --method org.freedesktop.DBus.Properties.Get "$service" Mode)
+    current=$(gdbus call --session --dest "$service" --object-path /HUM --method org.freedesktop.DBus.Properties.Get "$service" Mode)
     [[ "$current" == "(<'$1'>,)" ]] || { printf 'Expected %s, got %s\n' "$1" "$current"; exit 1; }
     kill -0 "$pid"
 }

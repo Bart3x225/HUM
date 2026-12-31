@@ -165,10 +165,59 @@ QMap<QString, bool> translatables(const QString &folder, QStringList *problems) 
 
 } // namespace
 
-class HuMTests : public QObject {
+class HUMTests : public QObject {
     Q_OBJECT
 
 private slots:
+
+    void defaultsAndIdle()
+    {
+        QTemporaryDir d;
+        Backend b;
+        Prefs p(b, d.filePath("config.json"));
+        QCOMPARE(p.cfg.value("opacity").toInt(), 80);
+        QCOMPARE(p.cfg.value("pulseSensitivity").toInt(), 150);
+        QCOMPARE(p.cfg.value("pulseBands").toInt(), 3);
+        QVERIFY(b.data["hover"].toBool());
+        QVERIFY(!p.cfg.value("lyrics").toBool());
+        QVERIFY(p.cfg.value("autoHide").toBool());
+        QCOMPARE(p.cfg.value("idleMinutes").toInt(), 5);
+        QCOMPARE(p.cfg.value("scale").toInt(), 100);
+        QVERIFY(!p.cfg.value("fontFamily").toString().isEmpty());
+        for (auto k : {"scale", "idleMinutes", "fontFamily", "lyrics", "autoHide"}) {
+            auto c = p.cfg;
+            c[k] = -1;
+            QVERIFY(!p.valid(c));
+        }
+        b.command("toggle");
+        auto *timer = b.findChild<QTimer *>("idleDeadline");
+        QVERIFY(timer && timer->isActive());
+        QCOMPARE(timer->interval(), 300000);
+        timer->start(35);
+        b.put("frame", QVariantMap{{"pulse", 1}});
+        QTRY_COMPARE_WITH_TIMEOUT(b.data["mode"].toString(), "hidden", 300);
+        const QVariantMap playing{{"playing",true}};
+        b.put("media", playing);
+        QCOMPARE(b.data["mode"].toString(), "compact");
+        QVERIFY(!timer->isActive());
+        b.command("toggle");
+        b.put("media", QVariantMap{});
+        b.put("media", playing);
+        QCOMPARE(b.data["mode"].toString(), "hidden");
+        b.command("expand");
+        b.put("media", QVariantMap{});
+        QVERIFY(timer->isActive());
+        auto cfg = p.cfg;
+        cfg["idleMinutes"] = 2;
+        QVERIFY(p.save(cfg));
+        QCOMPARE(timer->interval(), 120000);
+        timer->start(25);
+        QTRY_COMPARE_WITH_TIMEOUT(b.data["mode"].toString(), "hidden", 300);
+        cfg["autoHide"] = false;
+        QVERIFY(p.save(cfg));
+        QCOMPARE(b.data["mode"].toString(), "compact");
+        QVERIFY(!timer->isActive());
+    }
 
     void artworkDefaultAndOptOut()
     {
@@ -206,6 +255,7 @@ private slots:
         Backend b;
         Prefs prefs(b, d.filePath("config.json"));
         auto legacy = prefs.cfg;
+        legacy.remove("lyrics");
         legacy.remove("sensitivity");
         legacy.remove("pulseBands");
         legacy.remove("pulseSensitivity");
@@ -215,9 +265,11 @@ private slots:
         legacy["https"] = true;
         QVERIFY(write(prefs.path, QJsonDocument::fromVariant(legacy).toJson()));
         prefs.load();
-        QCOMPARE(prefs.cfg["sensitivity"].toInt(), 150);
-        QCOMPARE(prefs.cfg["pulseBands"].toInt(), 7);
-        QCOMPARE(prefs.cfg["pulseSensitivity"].toInt(), 100);
+        QCOMPARE(prefs.cfg["sensitivity"].toInt(), 175);
+        QCOMPARE(prefs.cfg.value("lyrics").typeId(), int(QMetaType::Bool));
+        QVERIFY(!prefs.cfg.value("lyrics").toBool());
+        QCOMPARE(prefs.cfg["pulseBands"].toInt(), 3);
+        QCOMPARE(prefs.cfg["pulseSensitivity"].toInt(), 150);
         QCOMPARE(prefs.cfg["expandKey"].toString(), "SUPER+SHIFT+M");
         QCOMPARE(prefs.cfg["toggleKey"].toString(), "SUPER+SHIFT+CTRL+M");
         QCOMPARE(prefs.cfg["opacity"].toInt(), 80);
@@ -498,5 +550,5 @@ private slots:
     }
 };
 
-QTEST_MAIN(HuMTests)
+QTEST_MAIN(HUMTests)
 #include "hum_tests.moc"

@@ -4,7 +4,7 @@
 #include <QtDBus>
 class Remote : public QObject {
     Q_OBJECT
-    Q_CLASSINFO("D-Bus Interface", "eu.bartserver.HuM")
+    Q_CLASSINFO("D-Bus Interface", "eu.bartserver.HUM")
 public:
     Q_PROPERTY(QString Mode READ mode)
     QString mode() const { return b.data.value("mode").toString(); }

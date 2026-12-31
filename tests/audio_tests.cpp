@@ -59,10 +59,12 @@ private slots:
         QTest::failOnWarning(QRegularExpression(".*QProcess.*"));
         for (const QString &file : QDir(tools.path()).entryList(QDir::Files))
             QVERIFY(QFile::remove(tools.filePath(file)));
-        fake("pactl", "read -r line");
-        fake("parec", "[ \"$*\" = '--raw --device=@DEFAULT_MONITOR@ --client-name=HuM "
+        fake("pactl", R"(if [[ $1 == subscribe ]]; then read -r line; exit; fi
+[[ $* == '-f json list sink-inputs' ]] || exit 1
+printf '%s' '[{"index":4,"properties":{"application.name":"Discord"}},{"index":77,"properties":{"node.name":"spotify"}}]')");
+        fake("parec", "[ \"$*\" = '--raw --device=@DEFAULT_MONITOR@ --client-name=HUM "
                       "--format=s16ne --rate=48000 --channels=1 --latency-msec=35 "
-                      "--property=stream.capture.sink=true --property=node.dont-reconnect=true' ] || exit 1\n"
+                      "--monitor-stream=77 --property=node.dont-fallback=true --property=node.dont-reconnect=true' ] || exit 1\n"
                       "printf '%2048s' ''\nread -r line");
     }
 
@@ -194,9 +196,9 @@ private slots:
     {
         Backend b;
         Audio audio(b);
-        QCOMPARE(audio.args().filter("--device"), QStringList { "--device=@DEFAULT_MONITOR@" });
-        QVERIFY(audio.args().contains("--property=stream.capture.sink=true"));
-        QVERIFY(audio.args().contains("--property=node.dont-reconnect=true"));
+        QCOMPARE(audio.args(77).filter("--device"), QStringList { "--device=@DEFAULT_MONITOR@" });
+        QVERIFY(audio.args(77).contains("--monitor-stream=77"));
+        QVERIFY(audio.args(77).contains("--property=node.dont-reconnect=true"));
         const auto pcm = tone(4);
         audio.consume(pcm.first(1023));
         QVERIFY(b.data["frame"].toMap().isEmpty());
@@ -213,9 +215,59 @@ private slots:
         QCOMPARE(b.data["frame"].toMap(), first);
     }
 
+    void noMixWhenPlayerMissingOrAmbiguous()
+    {
+        Backend b;
+        Audio audio(b);
+        b.command("toggle");
+        QTest::qWait(150);
+        QVERIFY(pids("parec").isEmpty());
+        fake("pactl", R"(if [[ $1 == subscribe ]]; then read -r line; exit; fi
+printf '%s' '[{"index":8,"properties":{"application.name":"Spotify"}},{"index":9,"properties":{"application.name":"Spotify"}}]')");
+        b.put("media", player());
+        QTRY_VERIFY_WITH_TIMEOUT(pids("pactl").size() >= 2, 800);
+        QTest::qWait(120);
+        QVERIFY(pids("parec").isEmpty());
+        QVERIFY(b.data["frame"].toMap().isEmpty());
+    }
+
+    static QVariantMap player() {
+        return {{"id", "org.mpris.MediaPlayer2.spotify"}, {"desktop", "spotify"}, {"playing", true}};
+    }
+
+    void switchPauseAndConflictingInstance()
+    {
+        fake("pactl", R"(if [[ $1 == subscribe ]]; then read -r line; exit; fi
+printf '%s' '[{"index":8,"properties":{"application.name":"Spotify","application.process.id":"51"}},{"index":77,"properties":{"node.name":"Studio","application.process.id":"37"}},{"index":98,"properties":{"media.role":"game","application.process.id":"37"}}]')");
+        Backend b;
+        auto m = player();
+        m["pid"] = 37;
+        b.put("media", m);
+        Audio audio(b);
+        b.command("toggle");
+        QTRY_VERIFY_WITH_TIMEOUT(!b.data["frame"].toMap().isEmpty(), 700);
+        m["playing"] = false;
+        b.put("media", m);
+        QVERIFY(b.data["frame"].toMap().isEmpty());
+        QTRY_VERIFY(!running(pids("parec").first()));
+        m["playing"] = true;
+        m["pid"] = 52; // Another instance owns the only same-name stream.
+        b.put("media", m);
+        QTRY_VERIFY_WITH_TIMEOUT(pids("pactl").size() >= 4, 600);
+        QTest::qWait(100);
+        QCOMPARE(pids("parec").size(), 1);
+        m["id"] = "org.mpris.MediaPlayer2.studio";
+        m["desktop"] = "Studio";
+        m["pid"] = 37;
+        b.put("media", m);
+        QTRY_VERIFY_WITH_TIMEOUT(!b.data["frame"].toMap().isEmpty(), 700);
+        QCOMPARE(pids("parec").size(), 2);
+    }
+
     void visibleOnly()
     {
         Backend b;
+        b.put("media", player());
         QByteArray last;
         {
             Audio audio(b);
@@ -246,6 +298,7 @@ private slots:
         fake("parec", "[ \"$2\" = '--device=@DEFAULT_MONITOR@' ] || exit 1\n"
                       "[ -f \"$0.ready\" ] || exit 1\nprintf '%2048s' ''\nread -r line");
         Backend b;
+        b.put("media", player());
         b.command("expand");
         Audio audio(b);
         QTRY_VERIFY_WITH_TIMEOUT(b.data["audioError"].toBool(), 500);
@@ -262,6 +315,7 @@ private slots:
     {
         QVERIFY(QFile::remove(tools.filePath("parec")));
         Backend b;
+        b.put("media", player());
         Audio audio(b);
         b.command("toggle");
         QTRY_VERIFY_WITH_TIMEOUT(b.data["audioError"].toBool(), 500);
@@ -273,6 +327,7 @@ private slots:
     void fastToggleAndQuit()
     {
         Backend b;
+        b.put("media", player());
         {
             Audio audio(b);
             QSignalSpy changes(&b, &Backend::changed);
@@ -297,11 +352,14 @@ private slots:
 
     void serverChangeRestartsMonitor()
     {
-        fake("pactl", "[ \"$*\" = subscribe ] && [ \"$LC_ALL\" = C ] || exit 1\n"
+        fake("pactl", "if [[ $1 != subscribe ]]; then echo '[{\"index\":77,\"properties\":{\"node.name\":\"spotify\"}}]'; exit; fi\n"
+                      "echo $$ > \"$0.watcher\"\n"
+                      "[ \"$*\" = subscribe ] && [ \"$LC_ALL\" = C ] || exit 1\n"
                       "echo \"Event 'change' on source #1\"\nread -t 0.1 -r line\n"
                       "echo \"Event 'change' on server #0\"\n"
                       "echo \"Event 'change' on server #0\"\nread -r line");
         Backend b;
+        b.put("media", player());
         Audio audio(b);
         bool failed = false;
         connect(&b, &Backend::changed, this, [&] { failed |= b.data["audioError"].toBool(); });
@@ -310,8 +368,9 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!b.data["frame"].toMap().isEmpty(), 500);
         QVERIFY(!failed);
         QVERIFY(!running(pids("parec").first()));
-        QCOMPARE(pids("pactl").size(), 1);
-        const auto watcher = pids("pactl").first();
+        QFile subscriber(tools.filePath("pactl.watcher"));
+        QVERIFY(subscriber.open(QIODevice::ReadOnly));
+        const auto watcher = subscriber.readAll().trimmed();
         QVERIFY(running(watcher));
         b.command("toggle");
         QTRY_VERIFY_WITH_TIMEOUT(!running(watcher), 500);
@@ -320,6 +379,7 @@ private slots:
     void quitWhileStarting()
     {
         Backend b;
+        b.put("media", player());
         QElapsedTimer clock;
         clock.start();
         {

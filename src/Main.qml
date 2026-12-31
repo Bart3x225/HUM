@@ -4,14 +4,18 @@ import QtQuick.Controls.Material
 
 ApplicationWindow {
     id: win
-    title: "HuM"
+    title: "HUM"
     visible: false
     color: "transparent"
-    width: 352
-    height: 176
+    width: Math.round(content.width * hudScale)
+    height: Math.round(content.height * hudScale)
 
     readonly property var s: backend.s
     readonly property bool openPanel: s.mode === "pinned" || s.mode === "hover"
+    readonly property real hudScale: Math.min(160, Math.max(75, s.cfg.scale ?? 100)) / 100
+    readonly property bool showLyrics: s.cfg.lyrics === true && (s.lyrics?.index ?? -1) >= 0
+    readonly property int compactHeight: showLyrics ? 88 : 64
+    readonly property int expandedHeight: showLyrics ? 208 : 144
     Material.theme: theme.light ? Material.Light : Material.Dark
     Material.background: card.base
     Material.foreground: card.ink
@@ -29,57 +33,76 @@ ApplicationWindow {
     }
 
     // Only the content moves. The native adapter owns visibility and input.
-    HudCard {
-        id: card
-        objectName: "card"
-        x: 16
-        y: 16 + (win.openPanel ? 0 : win.s.offset || 0)
-        height: win.openPanel ? 144 : 64
-        opacity: win.s.mode === "hidden" ? 0 : 1
-        scale: (0.965 + 0.035 * opacity) * (1 + (drag.pressed || controls.adjusting ? 0 : 0.048 * pulse))
-        cfg: win.s.cfg
-        media: win.s.media
-        art: win.s.art
-        logo: win.s.logo || ""
-        frame: win.s.frame
-        errorText: win.s.configError ? qsTr("Invalid settings")
-                 : win.s.audioError ? qsTr("No audio monitor")
-                 : win.s.controlError ? qsTr("Control unavailable") : ""
+    Item {
+        id: content
+        objectName: "hudContent"
+        width: 352
+        height: win.expandedHeight + 32
+        transformOrigin: Item.TopLeft
+        scale: win.hudScale
 
-        hint: controls.hint
-        HoverHandler {
-            id: pointer
-            enabled: win.s.hover && win.s.mode !== "hidden"
-        }
-        HudControls {
-            id: controls
-            objectName: "controls"
-            hud: card
-            y: 63
-            opacity: win.openPanel && card.height >= 135 ? 1 : 0
-            enabled: win.openPanel && opacity > 0.9
-            visible: opacity > 0
-            Behavior on opacity { NumberAnimation { duration: card.motion ? 90 : 0 } }
-        }
+        HudCard {
+            id: card
+            objectName: "card"
+            x: 16
+            // Animate only expansion; lyrics and zoom change with the native buffer.
+            property real reveal: win.openPanel ? 1 : 0
+            y: 16 + (1 - reveal) * (win.s.offset || 0) / win.hudScale
+            height: win.compactHeight + reveal * (win.expandedHeight - win.compactHeight)
+            opacity: win.s.mode === "hidden" ? 0 : 1
+            scale: (0.965 + 0.035 * opacity) * (1 + (drag.pressed || controls.adjusting ? 0 : 0.048 * pulse))
+            cfg: win.s.cfg
+            media: win.s.media
+            art: win.s.art
+            logo: win.s.logo || ""
+            frame: win.s.frame
+            errorText: win.s.configError ? qsTr("Invalid settings")
+                     : win.s.audioError ? qsTr("No audio monitor")
+                     : win.s.controlError ? qsTr("Control unavailable") : ""
 
-        Behavior on height { NumberAnimation { duration: card.motion ? 185 : 0; easing.type: Easing.OutCubic } }
-        Behavior on y { NumberAnimation { duration: card.motion ? 185 : 0; easing.type: Easing.OutCubic } }
-        Behavior on opacity { NumberAnimation { duration: card.motion ? 125 : 0 } }
-        Behavior on scale { NumberAnimation { duration: card.motion ? 24 : 0; easing.type: Easing.OutQuad } }
+            hint: controls.hint
+            HoverHandler {
+                id: pointer
+                enabled: win.s.hover && win.s.mode !== "hidden"
+            }
+            LyricStrip {
+                hud: card
+                lines: win.s.lyrics || ({})
+                expanded: win.openPanel
+            }
+            HudControls {
+                id: controls
+                objectName: "controls"
+                hud: card
+                y: win.showLyrics ? 127 : 63
+                readonly property bool fits: card.height >= y + height
+                opacity: win.openPanel && fits ? 1 : 0
+                enabled: win.openPanel && visible && opacity > 0.9
+                visible: fits && opacity > 0
+                Behavior on opacity { NumberAnimation { duration: card.motion ? 90 : 0 } }
+            }
+
+            Behavior on reveal { NumberAnimation { duration: card.motion ? 185 : 0; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: card.motion ? 125 : 0 } }
+            Behavior on scale { NumberAnimation { duration: card.motion ? 24 : 0; easing.type: Easing.OutQuad } }
+        }
     }
 
     // Never derive drag coordinates from the scaled, pulsing card. On Wayland
     // this input item stays on the original layer for the entire pointer grab.
     MouseArea {
         id: drag
-        x: 16; y: 16; width: 320; height: 63
+        x: 16 * win.hudScale
+        y: 16 * win.hudScale
+        width: 320 * win.hudScale
+        height: 63 * win.hudScale
         enabled: win.openPanel
         preventStealing: true
         cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
         readonly property bool absoluteScreen: Qt.platform.pluginName === "xcb"
         property point origin
         function coords(mx: real, my: real): point {
-            return absoluteScreen ? mapToGlobal(mx, my) : Qt.point(mx, my)
+            return absoluteScreen ? mapToGlobal(mx, my) : mapToItem(null, mx, my)
         }
         onPressed: mouse => { origin = coords(mouse.x, mouse.y) }
         onPositionChanged: mouse => {

@@ -2,22 +2,43 @@
 #include "backend.h"
 #include "autostart.h"
 #include <QtCore>
+#include <QFontDatabase>
 class Prefs : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QStringList fonts READ fonts CONSTANT)
     Q_PROPERTY(bool autostart READ autostart NOTIFY updated)
     Q_PROPERTY(QStringList occupied READ occupied NOTIFY occupiedChanged)
     Q_PROPERTY(QVariantMap values READ values NOTIFY updated)
 public:
+    static QStringList availableFonts()
+    {
+        auto all = QFontDatabase::families(QFontDatabase::Latin);
+        QStringList result;
+        for (auto family : {"JetBrains Mono", "JetBrainsMono Nerd Font", "Noto Sans", "Inter", "DejaVu Sans"})
+            if (all.removeAll(family)) result << family;
+        result.append(all);
+        if (result.isEmpty()) result << "Sans Serif";
+        return result;
+    }
+    QStringList fonts() const {
+        auto list = installed;
+        const auto chosen = cfg.value("fontFamily").toString();
+        if (!list.contains(chosen)) list.prepend(chosen);
+        return list;
+    }
+    const QStringList installed = availableFonts();
     Backend& b;
     QString path;
     Autostart login;
     bool autostart() const { return login.enabled(); }
     QFileSystemWatcher watch;
     const QVariantMap defaults { { "style", "rounded" }, { "palette", "cover" }, { "bg", "#191622" },
-        { "fg", "#ffffff" }, { "accent", "#a78bfa" }, { "radius", 22 }, { "opacity", 95 }, { "sensitivity", 150 },
-        { "pulseBands", 7 }, { "pulseSensitivity", 100 },
+        { "fg", "#ffffff" }, { "accent", "#a78bfa" }, { "radius", 22 }, { "opacity", 80 }, { "sensitivity", 175 },
+        { "pulseBands", 3 }, { "pulseSensitivity", 150 },
+        { "autoHide", true }, { "idleMinutes", 5 }, { "scale", 100 },
+        { "lyrics", false }, { "fontFamily", installed.first() },
         { "expandKey", "SUPER+SHIFT+M" }, { "toggleKey", "SUPER+SHIFT+CTRL+M" },
-        { "motion", true }, { "hover", false }, { "https", true }, { "glow", true } };
+        { "motion", true }, { "hover", true }, { "https", true }, { "glow", true } };
     QVariantMap cfg = defaults;
     QVariantMap values() const { return cfg; }
     Prefs(Backend& owner, QString file, QString loginFile = {})
@@ -67,7 +88,7 @@ public:
         for (const auto &item : bindings) {
             auto bind = item.toObject();
             auto name = bind["description"].toString();
-            if (name.startsWith("HuM:") || !bind["submap"].toString().isEmpty()) continue;
+            if (name.startsWith("HUM:", Qt::CaseInsensitive) || !bind["submap"].toString().isEmpty()) continue;
             const int mask = bind["modmask"].toInt();
             if (mask & ~(64 | 1 | 4 | 8)) continue;
             QStringList parts;
@@ -88,14 +109,20 @@ public:
         auto expand = c["expandKey"].toString(), toggle = c["toggleKey"].toString();
         if (expand.isEmpty() || toggle.isEmpty() || expand == toggle || chord(expand) != expand || chord(toggle) != toggle)
             return false;
-        if (!QStringList { "sharp", "modern", "rounded", "glass", "custom" }.contains(c["style"].toString()) || !QStringList { "cover", "omarchy", "manual" }.contains(c["palette"].toString()))
+        if (!QStringList { "sharp", "modern", "rounded", "glass", "capsule", "halo", "duo", "custom" }.contains(c["style"].toString()) || !QStringList { "cover", "omarchy", "dusk", "lagoon", "peach", "matcha", "paper", "mono", "manual" }.contains(c["palette"].toString()))
             return false;
         for (auto k : { "bg", "fg", "accent" })
             if (!QRegularExpression("^#[0-9a-fA-F]{6}\\z").match(c[k].toString()).hasMatch())
                 return false;
-        for (auto k : { "motion", "hover", "https", "glow" })
+        for (auto k : { "motion", "hover", "https", "glow", "autoHide", "lyrics" })
             if (c[k].typeId() != QMetaType::Bool)
                 return false;
+        const int minutes = QJsonValue::fromVariant(c["idleMinutes"]).toInt();
+        const int scale = QJsonValue::fromVariant(c["scale"]).toInt();
+        const auto face = c["fontFamily"].toString();
+        if (minutes < 1 || minutes > 60 || scale < 75 || scale > 160
+            || c["fontFamily"].typeId() != QMetaType::QString || face.trimmed().isEmpty()
+            || face.size() > 160 || face.contains(QRegularExpression("[\\x00-\\x1f]"))) return false;
         const int bands = QJsonValue::fromVariant(c["pulseBands"]).toInt(-1);
         if (bands < 0 || bands > 4095)
             return false;
@@ -137,7 +164,8 @@ public:
             return;
         }
         auto data = QJsonDocument::fromJson(f.readAll()).object().toVariantMap();
-        for (auto key : {"sensitivity", "expandKey", "toggleKey", "pulseBands", "pulseSensitivity"})
+        for (auto key : {"sensitivity", "expandKey", "toggleKey", "pulseBands", "pulseSensitivity",
+                         "autoHide", "idleMinutes", "fontFamily", "scale", "lyrics"})
             if (!data.contains(key)) data.insert(key, defaults.value(key));
         apply(data);
     }

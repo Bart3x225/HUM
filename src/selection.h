@@ -5,6 +5,21 @@
 #include <QVariantMap>
 #include <cmath>
 
+inline bool lyricsVisible(const QVariantMap &state)
+{
+    const auto enabled = state.value("cfg").toMap().value("lyrics");
+    const auto mode = state.value("mode");
+    return enabled.typeId() == QMetaType::Bool && enabled.toBool()
+        && (mode == "compact" || mode == "hover" || mode == "pinned")
+        && !state.value("media").toMap().value("stopped").toBool();
+}
+
+inline QVariantList trackKey(const QVariantMap &media)
+{
+    return { media.value("id"), media.value("track"), media.value("title"),
+        media.value("artist"), media.value("album"), media.value("length") };
+}
+
 inline QVariantMap choose(const QMap<QString, QVariantMap> &players, const QString &current)
 {
     QString id;
@@ -37,8 +52,10 @@ inline QVariantMap choose(const QMap<QString, QVariantMap> &players, const QStri
     const auto rawVolume = p.value("Volume");
     const double volume = rawVolume.typeId() == QMetaType::Double ? rawVolume.toDouble() : -1.0;
     return { { "id", id }, { "playing", playing }, { "desktop", desktop },
+        { "stopped", p.value("PlaybackStatus") == "Stopped" },
         { "length", length }, { "canSeek", length > 0 && control && p.value("CanSeek").toBool() },
         { "title", meta.value("xesam:title").toString() },
+        { "album", meta.value("xesam:album").toString() },
         { "artist", meta.value("xesam:artist").toStringList().join(", ") },
         { "track", track.canConvert<QDBusObjectPath>() ? track.value<QDBusObjectPath>().path() : track.toString() },
         { "url", meta.value("mpris:artUrl").toString() },

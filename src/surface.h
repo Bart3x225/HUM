@@ -1,5 +1,6 @@
 #pragma once
 
+#include "layout.h"
 #include <QObject>
 #include <QPointer>
 #include <QRect>
@@ -23,7 +24,8 @@ public:
 
 private:
     void selectScreen(QScreen *next);
-    void place(QPoint requested);
+    void place(QPoint requested, bool moved = false);
+    void placePreview(QPoint requested);
     void moveBy(int dx, int dy, bool end);
     void save();
     void finishDrag(bool commit);
@@ -43,6 +45,8 @@ private:
     LayerShellQt::Window *layer = nullptr;
     xcb_connection_t *xcb = nullptr;
     QPointer<QScreen> screen;
+    HudLayout layout;
+    QPoint preferred;
     QPoint compact;
     int offset = 0;
 };

@@ -61,6 +61,16 @@ void Players::ask(QDBusMessage message, std::function<void(const QDBusMessage &)
 void Players::add(const QString &id, const QString &owner)
 {
     players[id].owner = owner;
+    auto pid = QDBusMessage::createMethodCall(dbus, busPath, dbus, "GetConnectionUnixProcessID");
+    pid << owner;
+    ask(pid, [this, id, owner](const QDBusMessage &reply) {
+        auto i = players.find(id);
+        const QDBusReply<uint> result(reply);
+        if (i == players.end() || i->owner != owner || !result.isValid())
+            return;
+        i->pid = result.value();
+        publish();
+    });
     refreshDesktop(id);
     refresh(id);
 }
@@ -158,7 +168,9 @@ void Players::publish(bool initial)
     }
     const auto current = b.data.value("media").toMap().value("id").toString();
     // Slow startup replies still participate in the original name-order tie break.
-    const auto media = choose(available, initial ? QString() : current);
+    auto media = choose(available, initial ? QString() : current);
+    if (!media.isEmpty())
+        media.insert("pid", players.value(media.value("id").toString()).pid);
     if (media.value("id").toString() != current) {
         pendingVolume = -1;
         if (!systemAction) {
@@ -247,23 +259,25 @@ void Players::syncTimeline()
     const auto mode = b.data.value("mode");
     const bool open = mode == "hover" || mode == "pinned";
     const auto media = b.data.value("media").toMap();
-    const QVariantList key {media.value("id"), media.value("track"), media.value("title"),
-                            media.value("length"), media.value("playing")};
-    if (expanded == open && timeline == key)
+    const bool active = (open || lyricsVisible(b.data)) && media.value("length").toLongLong() > 0;
+    const auto key = trackKey(media);
+    const bool running = media.value("playing").toBool();
+    if (tracking == active && timeline == key && playing == running)
         return;
-    expanded = open;
+    const bool switched = timeline != key;
+    tracking = active;
+    playing = running;
     timeline = key;
     ++positionToken;
     reading = false;
     positionTimer.stop();
-    if (!expanded || media.value("length").toLongLong() <= 0) {
+    // GetAll can predate a track change; only use fresh position samples.
+    if (!tracking || switched)
         b.put("position", -1LL);
+    if (!tracking)
         return;
-    }
-    const auto player = players.value(media.value("id").toString());
-    b.put("position", player.fields.value("Position", -1LL));
     readPosition();
-    if (media.value("playing").toBool())
+    if (playing)
         positionTimer.start();
 }
 
@@ -274,8 +288,17 @@ void Players::seeked(qlonglong value, const QDBusMessage &message)
         return;
     ++positionToken;
     reading = false;
-    players[id].fields["Position"] = value;
-    if (expanded)
+    if (tracking)
+        samplePosition(value);
+}
+
+void Players::samplePosition(qint64 value)
+{
+    // Backend suppresses equal writes, but seeking to the previous sample
+    // (or a stalled player) must still reset the interpolated lyrics clock.
+    if (lyricsVisible(b.data) && b.data.value("position") == value)
+        b.put("positionRevision", ++serial);
+    else
         b.put("position", value);
 }
 
@@ -283,7 +306,7 @@ void Players::readPosition()
 {
     const auto id = b.data.value("media").toMap().value("id").toString();
     const auto owner = players.value(id).owner;
-    if (owner.isEmpty() || !expanded || reading)
+    if (owner.isEmpty() || !tracking || reading)
         return;
     reading = true;
     auto get = QDBusMessage::createMethodCall(owner, path, props, "Get");
@@ -295,9 +318,9 @@ void Players::readPosition()
         const QDBusReply<QDBusVariant> result(reply);
         if (!result.isValid() || !players.contains(id))
             return;
-        const auto value = result.value().variant().toLongLong();
-        players[id].fields["Position"] = value;
-        b.put("position", value);
+        bool ok = false;
+        const auto value = result.value().variant().toLongLong(&ok);
+        samplePosition(ok ? value : -1);
     });
 }
 
@@ -306,7 +329,8 @@ void Players::adjust(const QString &control, double value)
     const auto media = b.data.value("media").toMap();
     const auto id = media.value("id").toString();
     const auto owner = players.value(id).owner;
-    if (!expanded || owner.isEmpty())
+    const auto mode = b.data.value("mode");
+    if ((mode != "hover" && mode != "pinned") || owner.isEmpty())
         return;
     if (control == "volume" && media.value("volume", -1).toDouble() >= 0) {
         auto message = QDBusMessage::createMethodCall(owner, path, props, "Set");
@@ -329,7 +353,7 @@ void Players::adjust(const QString &control, double value)
         }
         ++positionToken;
         reading = false;
-        b.put("position", target);
+        samplePosition(target);
         ask(message, [this, token = positionToken](const QDBusMessage &reply) {
             if (token != positionToken)
                 return;

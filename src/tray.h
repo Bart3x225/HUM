@@ -11,10 +11,10 @@ struct Tray {
     Tray(Backend &b, Remote &remote, Translator &translator)
     {
         item.setStandardActionsEnabled(false);
-        item.setTitle("HuM");
+        item.setTitle("HUM");
         item.setCategory(KStatusNotifierItem::ApplicationStatus);
         item.setIconByName("hum");
-        item.setToolTip("hum", "HuM", "Heads up music");
+        item.setToolTip("hum", "HUM", "Heads Up Music");
         auto *menu = new QMenu;
         auto button = [menu](const QString &name) {
             auto *action = new QAction(menu);
@@ -36,7 +36,7 @@ struct Tray {
             expand->setText(QObject::tr("Expand / collapse"));
             safe->setText(QObject::tr("Safe mode"));
             settings->setText(QObject::tr("Settings"));
-            quit->setText(QObject::tr("Quit HuM"));
+            quit->setText(QObject::tr("Quit HUM"));
         };
         translate();
         QObject::connect(&translator, &Translator::changed, menu, translate);

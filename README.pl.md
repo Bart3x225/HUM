@@ -1,12 +1,12 @@
-# HuM — Heads Up Music
+# HUM — Heads Up Music
 
 [English](README.md) · **Polski**
 
-![HuM w trybie rozwiniętym, przykładowe dane z testu UI](docs/hum.png)
+![HUM w trybie rozwiniętym, przykładowe dane z testu UI](docs/hum.png)
 
-HuM to nakładka muzyczna na Linuksa. Zwinięta karta pokazuje tytuł utworu, okładkę i 12 pasm widma. Po rozwinięciu możesz sterować odtwarzaniem, przewijać utwór i zmieniać głośność odtwarzacza.
+HUM to nakładka muzyczna na Linuksa. Zwinięta karta pokazuje tytuł utworu, okładkę i 12 pasm widma. Po rozwinięciu możesz sterować odtwarzaniem, przewijać utwór i zmieniać głośność odtwarzacza.
 
-**Do gier:** wyłącz „Rozwijaj po najechaniu”. Wtedy zwinięta karta przepuszcza kliknięcia i nie przejmuje fokusu klawiatury. Kliknij **Tryb gry**, aby zwinąć panel i tymczasowo zablokować rozwijanie po najechaniu. Aby wyłączyć tryb gry, naciśnij `Super+Shift+M` i kliknij ten sam przycisk (teraz z ikoną tarczy) lub odznacz **Tryb gry** w menu zasobnika. Wróci zapisane ustawienie rozwijania po najechaniu. Polecenie `hum safe` zawsze włącza tryb gry, nawet przy ponownym wywołaniu.
+**Do gier:** wyłącz domyślnie aktywną opcję „Rozwijaj po najechaniu”. Wtedy zwinięta karta przepuszcza kliknięcia i nie przejmuje fokusu klawiatury. Kliknij **Tryb gry**, aby zwinąć panel i tymczasowo zablokować rozwijanie po najechaniu. Aby wyłączyć tryb gry, naciśnij `Super+Shift+M` i kliknij ten sam przycisk (teraz z ikoną tarczy) lub odznacz **Tryb gry** w menu zasobnika. Wróci zapisane ustawienie rozwijania po najechaniu. Polecenie `hum safe` zawsze włącza tryb gry, nawet przy ponownym wywołaniu.
 
 ## Budowanie i instalacja na Arch Linux lub Omarchy
 
@@ -15,41 +15,47 @@ sudo pacman -S --needed base-devel git cmake dbus glib2 lua python noto-fonts \
   qt6-base qt6-declarative qt6-wayland qt6-svg qt6-imageformats \
   layer-shell-qt kstatusnotifieritem libxcb wayland fftw libpulse wireplumber
 
-git clone https://github.com/Bart3x225/HuM.git
-cd HuM
+git clone https://github.com/Bart3x225/HUM.git
+cd HUM
 dbus-run-session -- bin/test
 cmake --install build --prefix "$HOME/.local"
 "$HOME/.local/bin/hum" toggle
 ```
 
-Pierwsze polecenie instaluje zależności. `bin/test` buduje HuM i uruchamia testy. Instalacja dodaje program, wpis w menu i ikonę w `~/.local`. Jeśli `hum` nie jest w `PATH`, użyj `~/.local/bin/hum`.
+Pierwsze polecenie instaluje zależności. `bin/test` buduje HUM i uruchamia testy. Instalacja dodaje program, wpis w menu i ikonę w `~/.local`. Jeśli `hum` nie jest w `PATH`, użyj `~/.local/bin/hum`.
 
-HuM wymaga Waylanda z protokołem layer-shell albo X11 z rozszerzeniem Shape. Do wizualizacji miksu wyjścia używa `parec` i `pactl` z PulseAudio lub PipeWire z `pipewire-pulse`. Polecenia głośności systemowej korzystają z `wpctl`.
+HUM wymaga Waylanda z protokołem layer-shell albo X11 z rozszerzeniem Shape. Do wizualizacji używa `pactl` i `parec --monitor-stream` z PulseAudio lub PipeWire z `pipewire-pulse`. HUM wybiera pojedynczy strumień aktywnego odtwarzacza MPRIS po identyfikatorze procesu lub nazwie aplikacji. Jeśli nie ma dopasowania albo jest ich kilka, słupki i puls gasną. HUM nie przełącza się na miks systemu ani mikrofon. Nie rozdzieli kart przeglądarki, jeśli używają wspólnego strumienia. Polecenia głośności systemowej korzystają z `wpctl`.
 
 ## Sterowanie i skróty
 
-Po skonfigurowaniu skrótów **Super+Shift+M** rozwija i zwija panel. **Super+Shift+Ctrl+M** pokazuje lub ukrywa kartę. Kliknij ikonę HuM w zasobniku, aby zmienić widoczność. Pod prawym przyciskiem znajdziesz ustawienia i zakończenie programu. Ukrycie karty nie usuwa ikony.
+Po skonfigurowaniu skrótów **Super+Shift+M** rozwija i zwija panel. **Super+Shift+Ctrl+M** pokazuje lub ukrywa kartę. Kliknij ikonę HUM w zasobniku, aby zmienić widoczność. Pod prawym przyciskiem znajdziesz ustawienia i zakończenie programu. Ukrycie karty nie usuwa ikony.
 
-Na Omarchy skopiuj blok z [share/hum-bindings.lua](share/hum-bindings.lua) do `~/.config/hypr/bindings.lua` zamiast poprzednich wpisów HuM i wykonaj `hyprctl reload`. Blok zakłada instalację w `~/.local` i przejmuje Super+Shift+M od programu muzycznego. Sprawdź najpierw `omarchy menu keybindings --print`. W **Ustawienia → Skróty klawiszowe** wpisz kombinacje z Super, Ctrl lub Alt, opcjonalnie Shift oraz literą, cyfrą lub F1–F24. Zapis zmienionych skrótów przeładowuje Hyprland. Po zmianie obu skrótów na inne poprzednie przypisanie Super+Shift+M wraca. Na innych pulpitach, w tym X11, przypisz `hum expand` i `hum toggle` w menedżerze okien.
+Na Omarchy skopiuj blok z [share/hum-bindings.lua](share/hum-bindings.lua) do `~/.config/hypr/bindings.lua` zamiast poprzednich wpisów HUM i wykonaj `hyprctl reload`. Blok zakłada instalację w `~/.local` i przejmuje Super+Shift+M od programu muzycznego. Sprawdź najpierw `omarchy menu keybindings --print`. W **Ustawienia → Skróty klawiszowe** wpisz kombinacje z Super, Ctrl lub Alt, opcjonalnie Shift oraz literą, cyfrą lub F1–F24. Zapis zmienionych skrótów przeładowuje Hyprland. Po zmianie obu skrótów na inne poprzednie przypisanie Super+Shift+M wraca. Na innych pulpitach, w tym X11, przypisz `hum expand` i `hum toggle` w menedżerze okien.
 
-W rozwiniętym widoku przeciągnij nagłówek, aby przesunąć kartę. Ikona monitora przenosi ją na kolejny ekran. Górny pasek pokazuje czas utworu i pozwala przewijać, dolny zmienia głośność odtwarzacza, nie całego systemu. Funkcje zależą od obsługi MPRIS przez odtwarzacz. **Czułość słupków** (50–300%, domyślnie 150%) zmienia tylko wizualizację, nie głośność muzyki.
+W rozwiniętym widoku przeciągnij nagłówek, aby przesunąć kartę. Ikona monitora przenosi ją na kolejny ekran. Górny pasek pokazuje czas utworu i pozwala przewijać, dolny zmienia głośność odtwarzacza, nie całego systemu. Funkcje zależą od obsługi MPRIS przez odtwarzacz. **Czułość słupków** (50–300%, domyślnie 175%) zmienia tylko wizualizację, nie głośność muzyki.
 
 ## Autostart
 
-W **Ustawieniach** włącz **Uruchamiaj po zalogowaniu** i kliknij **Zastosuj** lub **Zapisz**. Przy następnym logowaniu HuM pokaże zwiniętą kartę. Domyślnie autostart jest wyłączony. Na pulpitach z obsługą XDG Autostart, w tym Omarchy, HuM zarządza własnym wpisem `~/.config/autostart/hum.desktop`. Wyłączenie opcji usuwa ten wpis bez zamykania aplikacji. Jeśli Twój menedżer okien nie obsługuje XDG Autostart, dodaj `hum start` do jego poleceń startowych.
+W **Ustawieniach** włącz **Uruchamiaj po zalogowaniu** i kliknij **Zastosuj** lub **Zapisz**. Przy następnym logowaniu HUM pokaże zwiniętą kartę. Domyślnie autostart jest wyłączony. Na pulpitach z obsługą XDG Autostart, w tym Omarchy, HUM zarządza własnym wpisem `~/.config/autostart/hum.desktop`. Wyłączenie opcji usuwa ten wpis bez zamykania aplikacji. Jeśli Twój menedżer okien nie obsługuje XDG Autostart, dodaj `hum start` do jego poleceń startowych.
 
 ## Wygląd i reakcja na dźwięk
 
-Uruchom `hum settings`. Wybierz styl i kolory z okładki, motywu Omarchy lub własnej palety `#RRGGBB`.
+Uruchom `hum settings`. Domyślnie karta jest zaokrąglona, ma krycie 80% i kolory okładki. Możesz wybrać motyw Omarchy, ręczne kolory `#RRGGBB` lub gotową paletę: Dusk, Lagoon, Peach, Matcha, Paper albo Mono. Ze wszystkimi paletami działają też style Kapsuła, Halo i Duo.
 
-W **Ustawienia → Pasma pulsu** wybierz dowolne z 12 pasm lub użyj przycisków **Bas** (1–3, domyślnie), **Wszystkie** albo **Żadne**. Najedź na słupek, aby sprawdzić częstotliwości. **Czułość pulsu** (50–300%, domyślnie 100%) zmienia próg wykrywania i siłę impulsu, który steruje skalą karty i poświatą. Kliknij **Zastosuj**. W JSON `pulseBands` jest maską bitową od 0 do 4095, bit 0 to pierwszy słupek. `pulseSensitivity` jest niezależne od `sensitivity`.
+![Palety Lagoon, Matcha, Peach, Paper, Mono i Dusk](docs/palettes.png)
+
+- **Czcionka odtwarzacza** pokazuje dostępne w systemie czcionki łacińskie. HUM preferuje JetBrains Mono lub wariant Nerd Font. **Rozmiar paska** skaluje kartę wraz z obszarem kliknięć (75–160%). Wspólne litery tytułu i wykonawcy przesuwają się między utworami. Wyłącz animacje, by zmiana była natychmiastowa.
+- **Ukrywaj po przerwie** chowa pasek po pięciu minutach bez odtwarzania według MPRIS. Możesz wybrać 1–60 minut albo wyłączyć tę funkcję. Wznowienie przywraca zwiniętą kartę, ale nie odsłania paska ukrytego ręcznie.
+- **Tekst piosenki na żywo** jest domyślnie wyłączony. Po włączeniu HUM wysyła tytuł, wykonawcę, album i długość widocznego utworu do [LRCLIB](https://lrclib.net/docs) przez HTTPS. Nie wymaga to logowania do Spotify ani zgody na pobieranie okładek. Na małym pasku widać bieżący wers, a po rozwinięciu także sąsiednie. Bez dopasowanego tekstu z czasami karta ma zwykły rozmiar.
+
+W **Ustawienia → Pasma pulsu** wybierz dowolne z 12 pasm lub użyj przycisków **Bas** (1–2, domyślnie), **Wszystkie** albo **Żadne**. Najedź na słupek, aby sprawdzić częstotliwości. **Czułość pulsu** (50–300%, domyślnie 150%) zmienia próg wykrywania i siłę impulsu, który steruje skalą karty i poświatą. Kliknij **Zastosuj**. W JSON `pulseBands` jest maską bitową od 0 do 4095, bit 0 to pierwszy słupek. `pulseSensitivity` jest niezależne od `sensitivity`.
 
 ## Polecenia
 
 | Komenda | Funkcja |
 |---|---|
 | `hum start` | Uruchom zwiniętą kartę. Nie zmieniaj stanu już działającej aplikacji. |
-| `hum toggle` | Pokaż / ukryj. Pierwsze użycie uruchamia HuM. |
+| `hum toggle` | Pokaż / ukryj. Pierwsze użycie uruchamia HUM. |
 | `hum expand` | Przypnij kontrolki / zwiń. Przeciągnij nagłówek, aby przenieść kartę. |
 | `hum safe` | Zwiń i zablokuj hover w bieżącym procesie. |
 | `hum screen` | Następny monitor, pozycja zapamiętana osobno. |
@@ -61,7 +67,7 @@ W **Ustawienia → Pasma pulsu** wybierz dowolne z 12 pasm lub użyj przycisków
 
 ## Pliki i prywatność
 
-Ustawienia: `$XDG_CONFIG_HOME/hum/config.json` (domyślnie `~/.config/hum/config.json`), pozycje: `~/.local/state/hum/position.ini`. Opcja **Zezwól na okładki HTTPS** jest domyślnie włączona w nowych instalacjach. HuM pobiera obrazy z adresów podanych przez odtwarzacz, więc serwer okładek widzi Twój adres IP. Wyłącz tę opcję, aby korzystać tylko z lokalnych okładek. Aktualizacje zachowują Twój wybór.
+Ustawienia: `$XDG_CONFIG_HOME/hum/config.json` (domyślnie `~/.config/hum/config.json`), pozycje: `~/.local/state/hum/position.ini`. Opcja **Zezwól na okładki HTTPS** jest domyślnie włączona w nowych instalacjach. HUM pobiera obrazy z adresów podanych przez odtwarzacz, więc serwer okładek widzi Twój adres IP. Wyłącz tę opcję, aby korzystać tylko z lokalnych okładek. Aktualizacje zachowują Twój wybór.
 
 ## Test w trybie pełnoekranowym
 

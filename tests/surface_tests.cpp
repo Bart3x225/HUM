@@ -1,7 +1,12 @@
 #include "backend.h"
 #include "layout.h"
 #include "surface.h"
+#include "theme.h"
+#include "translator.h"
 #include <QGuiApplication>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
 #include <QTemporaryDir>
@@ -158,6 +163,121 @@ private slots:
         QVERIFY(surf.region.isEmpty());
     }
 
+    void resizeAtBottomEdge()
+    {
+        QTemporaryDir d;
+        QQuickWindow w;
+        Backend b;
+        QVariantMap cfg {{"scale", 125}, {"lyrics", true}};
+        b.put("cfg", cfg);
+        Surface surf(w, b, d.filePath("position.ini"));
+        QCOMPARE(w.size(), QSize(440, 220));
+        b.command("expand");
+        b.moveBy(10000, 10000, true);
+        const auto corner = w.screen()->geometry().bottomRight() + QPoint(1, 1);
+        QCOMPARE(w.position(), corner - QPoint(440, 220));
+        QCOMPARE(surf.region, QRect(20, 20, 400, 180));
+        b.command("expand");
+        b.put("hover", true);
+        b.put("lyrics", QVariantMap{{"index", -1}});
+        QCOMPARE(surf.region, QRect(20, 120, 400, 80));
+        b.put("lyrics", QVariantMap{{"index", 0}});
+        QCOMPARE(w.position(), corner - QPoint(440, 300));
+        QCOMPARE(w.size(), QSize(440, 300));
+        QCOMPARE(surf.region, QRect(20, 170, 400, 110));
+        b.command("enter");
+        QCOMPARE(surf.region, QRect(20, 20, 400, 260));
+        cfg["scale"] = 160;
+        b.put("cfg", cfg);
+        QCOMPARE(w.size(), QSize(563, 384));
+        QCOMPARE(w.position(), corner - QPoint(563, 384));
+        QCOMPARE(surf.region, QRect(26, 26, 512, 332));
+        cfg["scale"] = 125;
+        cfg["lyrics"] = false;
+        b.put("cfg", cfg);
+        b.command("leave");
+        QCOMPARE(w.position(), corner - QPoint(440, 220));
+        QCOMPARE(surf.region, QRect(20, 120, 400, 80));
+        b.command("safe");
+        b.put("cfg", QVariantMap{{"scale", 75}, {"lyrics", true}});
+        QCOMPARE(w.size(), QSize(264, 180));
+        QVERIFY(surf.region.isEmpty());
+        QVERIFY(w.flags().testFlag(Qt::WindowTransparentForInput));
+        b.put("lyrics", QVariantMap{});
+        QCOMPARE(w.size(), QSize(264, 132));
+    }
+
+    void scaledCardAndDrag()
+    {
+        QTemporaryDir d;
+        Theme theme(d.path());
+        Translator translator(d.filePath("language"));
+        Backend b;
+        b.put("cfg", QVariantMap{{"scale", 125}, {"lyrics", true}});
+        b.put("lyrics", QVariantMap{{"index", 0}});
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("backend", &b);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.load(QUrl("qrc:/Main.qml"));
+        auto *w = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+        QVERIFY(w);
+        QCOMPARE(w->size(), QSize(440, 300));
+        Surface surf(*w, b, d.filePath("position.ini"));
+        auto *card = w->findChild<QQuickItem *>("card");
+        auto *controls = w->findChild<QQuickItem *>("controls");
+        auto *content = w->findChild<QQuickItem *>("hudContent");
+        QVERIFY(card && controls && content);
+        b.command("expand");
+        QVERIFY(QTest::qWaitForWindowExposed(w));
+        b.moveBy(-10000, 10000, true);
+        b.command("expand");
+        b.put("hover", true);
+        QTRY_COMPARE(card->height(), 88.0);
+        QTRY_COMPARE(card->scale(), 1.0);
+        auto bounds = [&] { return card->mapRectToScene(card->boundingRect()); };
+        QCOMPARE(bounds(), QRectF(surf.region));
+        QCOMPARE(bounds().y(), 170.0);
+        b.command("expand");
+        QCOMPARE(controls->y(), 127.0);
+        for (int i = 0; i < 60 && !controls->isVisible(); ++i) {
+            QVERIFY(bounds().bottom() <= w->height());
+            QTest::qWait(10);
+        }
+        QVERIFY(controls->y() + controls->height() <= card->height());
+        QTRY_COMPARE(card->height(), 208.0);
+        QCOMPARE(bounds(), QRectF(surf.region));
+        QTRY_VERIFY(controls->isEnabled());
+        QSignalSpy moved(&b, &Backend::moved);
+        QTest::mousePress(w, Qt::LeftButton, {}, {380, 110}); // lyric row, not header
+        QTest::mouseRelease(w, Qt::LeftButton, {}, {380, 110});
+        QVERIFY(moved.isEmpty());
+        b.put("frame", QVariantMap{{"pulse", 1.0}});
+        QTRY_VERIFY(card->scale() > 1.045);
+        const auto start = w->position();
+        QTest::mousePress(w, Qt::LeftButton, {}, {380, 85});
+        QTest::mouseMove(w, {396, 73});
+        // The window followed the pointer. Release at the same global point.
+        QTest::mouseRelease(w, Qt::LeftButton, {}, {380, 85});
+        QVERIFY(moved.size() >= 2);
+        QCOMPARE(moved.first().at(0).toInt(), 16);
+        QCOMPARE(moved.first().at(1).toInt(), -12);
+        QCOMPARE(w->position(), start + QPoint(16, -12));
+        b.put("frame", QVariantMap{});
+        QTRY_COMPARE(card->scale(), 1.0);
+        QQuickWindow preview;
+        auto *parent = content->parentItem();
+        content->setParentItem(preview.contentItem());
+        QCOMPARE(card->window(), &preview);
+        QCOMPARE(bounds(), QRectF(surf.region));
+        b.put("lyrics", QVariantMap{});
+        QCOMPARE(controls->y(), 63.0);
+        QCOMPARE(card->height(), 144.0);
+        QCOMPARE(bounds(), QRectF(surf.region));
+        content->setParentItem(parent);
+        QCOMPARE(card->window(), w);
+    }
+
     void screenRoundTrip()
     {
         QTemporaryDir d;
@@ -212,6 +332,10 @@ private slots:
         QCOMPARE(hit("compact", true, 80), QRect(16, 96, 320, 64));
         QCOMPARE(hit("pinned", false, 80), QRect(16, 16, 320, 144));
         QCOMPARE(hit("hover", true, 33), QRect(16, 16, 320, 144));
+        // X Shape scales the original edges only once, including the screen-space offset.
+        QCOMPARE(hit("pinned", false, 0, {160, true}, 1.25), QRect(32, 32, 640, 416));
+        QCOMPARE(hit("compact", true, 135, {113, true}, 1.25), QRect(23, 191, 452, 125));
+        QVERIFY(hit("compact", false, 135, {113, true}, 1.25).isEmpty());
     }
 };
 

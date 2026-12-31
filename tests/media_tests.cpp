@@ -1,12 +1,15 @@
 #include "art.h"
 #include "backend.h"
+#include "lyrics.h"
 #include "players.h"
 #include "selection.h"
 
 #include <QBuffer>
 #include <QDBusConnection>
 #include <QDBusVirtualObject>
+#include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QUrlQuery>
 #include <QtTest>
 #include <sys/stat.h>
 
@@ -43,6 +46,19 @@ public:
         emit readyRead();
         setFinished(true);
         emit finished();
+    }
+};
+
+class TestNetwork : public QNetworkAccessManager {
+public:
+    QList<TestReply *> replies;
+    QNetworkReply *createRequest(Operation op, const QNetworkRequest &request, QIODevice *) override
+    {
+        if (op != GetOperation)
+            qFatal("Expected a GET request");
+        auto *reply = new TestReply(request, this);
+        replies << reply;
+        return reply;
     }
 };
 
@@ -325,6 +341,215 @@ private slots:
         QTRY_VERIFY(!b.data.value("controlError").toBool());
         b.command("sys-");
         QTRY_VERIFY(b.data.value("controlError").toBool());
+    }
+
+    void lyricsConsentAndSwitches()
+    {
+        Backend b;
+        TestNetwork net;
+        Lyrics lyrics(b, &net);
+        auto lines = [&] { return b.data.value("lyrics").toMap(); };
+        auto allow = [&](QVariant yes) { b.put("cfg", QVariantMap { { "lyrics", yes } }); };
+        QVariantMap media { { "id", "Example" }, { "track", "/one" }, { "artist", "A+B & C" },
+            { "title", "Track #1" }, { "album", "Record" }, { "length", 180700000LL } };
+        b.put("media", media);
+        allow(true);
+        QVERIFY(net.replies.isEmpty());
+        allow("no");
+        b.command("toggle");
+        QVERIFY(net.replies.isEmpty());
+        allow(true);
+        QCOMPARE(net.replies.size(), 1);
+        auto *old = net.replies.first();
+        const auto request = old->request();
+        QCOMPARE(request.url().adjusted(QUrl::RemoveQuery), QUrl("https://lrclib.net/api/get"));
+        const QUrlQuery query(request.url());
+        QCOMPARE(query.queryItems().size(), 4);
+        QCOMPARE(query.queryItemValue("artist_name", QUrl::FullyDecoded), "A+B & C");
+        QVERIFY(request.url().toEncoded().contains("A%2BB"));
+        QCOMPARE(query.queryItemValue("track_name", QUrl::FullyDecoded), "Track #1");
+        QCOMPARE(query.queryItemValue("album_name"), "Record");
+        QCOMPARE(query.queryItemValue("duration"), "181");
+        QCOMPARE(request.attribute(QNetworkRequest::RedirectPolicyAttribute).toInt(), int(QNetworkRequest::ManualRedirectPolicy));
+        QCOMPARE(request.attribute(QNetworkRequest::CookieSaveControlAttribute).toInt(), int(QNetworkRequest::Manual));
+        QVERIFY(request.transferTimeout() > 0);
+        media["track"] = "/two";
+        b.put("media", media);
+        QVERIFY(old->aborted);
+        QCOMPARE(net.replies.size(), 2);
+        net.replies.last()->complete(R"({"syncedLyrics":"[00:00.00]A\n[00:01.00]B\n[00:02.00]C"})");
+        QVERIFY(lines().isEmpty());
+        b.put("position", 1000000LL);
+        QCOMPARE(lines(), (QVariantMap { { "previous", "A" }, { "current", "B" }, { "next", "C" }, { "index", 1 } }));
+        old->complete(R"({"syncedLyrics":"[00:00]old"})");
+        QCOMPARE(lines().value("current"), "B");
+        b.put("frame", 1);
+        b.command("expand");
+        QCOMPARE(net.replies.size(), 2);
+        allow(false);
+        QVERIFY(lines().isEmpty());
+        allow(true);
+        QCOMPARE(net.replies.size(), 3);
+        b.command("toggle");
+        QVERIFY(net.replies.last()->aborted);
+        net.replies.last()->complete(R"({"syncedLyrics":"[00:00]late"})");
+        QVERIFY(lines().isEmpty());
+    }
+
+    void lyricsSearchAndFailures()
+    {
+        Backend b;
+        TestNetwork net;
+        Lyrics lyrics(b, &net);
+        b.command("toggle");
+        b.put("cfg", QVariantMap { { "lyrics", true } });
+        b.put("position", 0LL);
+        QVariantMap media { { "title", "Test" }, { "length", 180000000LL } };
+        b.put("media", media);
+        QVERIFY(net.replies.isEmpty());
+        media["artist"] = "Unit";
+        b.put("media", media);
+        QCOMPARE(net.replies.size(), 1);
+        const auto url = net.replies.first()->request().url();
+        QCOMPARE(url.adjusted(QUrl::RemoveQuery), QUrl("https://lrclib.net/api/search"));
+        QCOMPARE(QUrlQuery(url).queryItems().size(), 2);
+        const QByteArray match = R"({"artistName":"unit","trackName":"Test","duration":179.5,"syncedLyrics":"[00:00]A"})";
+        net.replies.first()->complete(R"([{"artistName":"Other","trackName":"Test","duration":180,"syncedLyrics":"[00:00]B"},
+            {"artistName":"Unit","trackName":"Test","duration":190,"syncedLyrics":"[00:00]C"},)" + match + "]");
+        QCOMPARE(b.data.value("lyrics").toMap().value("current"), "A");
+        auto reject = [&](const QByteArray &body, int status = 200) {
+            const auto count = net.replies.size();
+            media["track"] = QString::number(count);
+            b.put("media", media);
+            QCOMPARE(net.replies.size(), count + 1);
+            QVERIFY(b.data.value("lyrics").toMap().isEmpty());
+            net.replies.last()->complete(body, status);
+            QVERIFY(b.data.value("lyrics").toMap().isEmpty());
+        };
+        reject("[" + match + "," + match + "]"); // Ambiguous.
+        reject("[" + match + "]", 302);
+        media["album"] = "Record";
+        reject(match, 503);
+        reject("invalid");
+        reject(R"({"plainLyrics":"untimed"})");
+        reject(R"({"instrumental":true,"syncedLyrics":"[00:00]B"})");
+        reject(QByteArray(1024 * 1024, 'x'));
+        QVERIFY(net.replies.last()->aborted);
+    }
+
+    void lrcBoundaries()
+    {
+        Backend b;
+        TestNetwork net;
+        Lyrics lyrics(b, &net);
+        b.command("expand");
+        b.put("cfg", QVariantMap { { "lyrics", true } });
+        b.put("media", QVariantMap { { "artist", "Unit" }, { "title", "Test" },
+            { "album", "Fixture" }, { "length", 180000000LL } });
+        QCOMPARE(net.replies.size(), 1);
+        net.replies.first()->complete(R"({"syncedLyrics":"[ar:Unit]\n[00:60]invalid\n[01:01.005]D\r\n[00:01.2][00:03.40] A \n[0:02]B\n[00:04.0]\n[offset:+100]"})");
+        auto at = [&](qint64 usec) {
+            b.put("position", usec);
+            return b.data.value("lyrics").toMap().value("current").toString();
+        };
+        QCOMPARE(at(1099999), "");
+        QCOMPARE(at(1100000), "A");
+        QCOMPARE(at(1900000), "B");
+        QCOMPARE(at(3300000), "A");
+        QCOMPARE(at(3900000), "");
+        QCOMPARE(at(60904999), "");
+        QCOMPARE(at(60905000), "D");
+        QCOMPARE(at(3300000), "A");
+        QCOMPARE(at(-1), "");
+    }
+
+    void lyricsPlaybackAndSeek()
+    {
+        TestPlayer player("Clock");
+        auto meta = player.fields["Metadata"].toMap();
+        meta["mpris:length"] = 240000000LL;
+        meta["xesam:album"] = "Record";
+        player.fields["Metadata"] = meta;
+        player.fields["Position"] = 0LL;
+        QVERIFY(player.start());
+        Backend b;
+        Players p(b);
+        TestNetwork net;
+        Lyrics lyrics(b, &net);
+        b.put("cfg", QVariantMap { { "lyrics", true } });
+        b.command("toggle");
+        QTRY_COMPARE(net.replies.size(), 1);
+        QTRY_COMPARE(b.data.value("position", -1), 0LL);
+        net.replies.first()->complete(R"({"syncedLyrics":"[00:00]A\n[00:00.15]B\n[00:10]C"})");
+        auto current = [&] { return b.data.value("lyrics").toMap().value("current").toString(); };
+        QCOMPARE(current(), "A");
+        QTest::qWait(200);
+        QCOMPARE(current(), "A");
+        QVERIFY(player.change({ { "PlaybackStatus", "Playing" } }));
+        QTRY_COMPARE_WITH_TIMEOUT(current(), "B", 600);
+        // A seek back to the last polled position still resets interpolation.
+        auto seek = [&](qint64 us) {
+            player.fields["Position"] = us;
+            auto message = QDBusMessage::createSignal(path, api, "Seeked");
+            message << us;
+            return player.bus.send(message);
+        };
+        QVERIFY(seek(0));
+        QTRY_COMPARE_WITH_TIMEOUT(current(), "A", 300);
+        QVERIFY(seek(10000000));
+        QTRY_COMPARE(current(), "C");
+        QVERIFY(player.change({ { "PlaybackStatus", "Paused" } }));
+        QTRY_VERIFY(!b.data.value("media").toMap().value("playing").toBool());
+        QVERIFY(seek(0));
+        QTRY_COMPARE(current(), "A");
+        QTest::qWait(200);
+        QCOMPARE(current(), "A");
+        QCOMPARE(net.replies.size(), 1);
+        meta["xesam:album"] = "Different";
+        QVERIFY(player.change({ { "Metadata", meta } }));
+        QTRY_COMPARE(net.replies.size(), 2);
+        QVERIFY(b.data.value("lyrics").toMap().isEmpty());
+        net.replies.last()->complete(R"({"syncedLyrics":"[00:00]D"})");
+        QTRY_COMPARE(current(), "D");
+        // Some players keep the last track metadata after stopping.
+        QVERIFY(player.change({ { "PlaybackStatus", "Stopped" } }));
+        QTRY_VERIFY_WITH_TIMEOUT(b.data.value("lyrics").toMap().isEmpty(), 500);
+        QCOMPARE(net.replies.size(), 2);
+    }
+
+    void compactLyricsTimeline()
+    {
+        TestPlayer player("Compact");
+        auto meta = player.fields["Metadata"].toMap();
+        meta["mpris:length"] = 240000000LL;
+        meta["xesam:album"] = "Test record";
+        player.fields["Metadata"] = meta;
+        player.fields["CanSeek"] = true;
+        player.fields["Position"] = 6000000LL;
+        player.fields["PlaybackStatus"] = "Playing";
+        QVERIFY(player.start());
+        Backend b;
+        Players p(b);
+        b.command("toggle");
+        QTRY_COMPARE(b.data["media"].toMap()["id"], player.id);
+        QCOMPARE(b.data["media"].toMap()["album"].toString(), "Test record");
+        QTRY_COMPARE(b.data["media"].toMap()["pid"].toLongLong(), QCoreApplication::applicationPid());
+        QCOMPARE(b.data["position"].toLongLong(), -1LL);
+        b.put("cfg", QVariantMap{{"lyrics", true}});
+        QTRY_COMPARE(b.data["position"].toLongLong(), 6000000LL);
+        player.fields["Position"] = 10000000LL;
+        QTRY_COMPARE_WITH_TIMEOUT(b.data["position"].toLongLong(), 10000000LL, 1300);
+        b.adjust("volume", .3);
+        b.adjust("position", .5);
+        QTest::qWait(50);
+        QCOMPARE(player.fields["Volume"].toDouble(), .4);
+        QCOMPARE(player.fields["Position"].toLongLong(), 10000000LL);
+        b.put("cfg", QVariantMap{{"lyrics", false}});
+        QCOMPARE(b.data["position"].toLongLong(), -1LL);
+        b.put("cfg", QVariantMap{{"lyrics", true}});
+        QTRY_COMPARE(b.data["position"].toLongLong(), 10000000LL);
+        b.command("toggle");
+        QCOMPARE(b.data["position"].toLongLong(), -1LL);
     }
 
     void timelineAndSliders()

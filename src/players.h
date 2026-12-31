@@ -24,6 +24,7 @@ private slots:
 private:
     struct Player {
         QString owner;
+        uint pid = 0;
         bool initial = false;
         QVariantMap fields;
         QString desktop;
@@ -41,9 +42,10 @@ private:
     void sendAction(const QDBusMessage &message);
     void syncTimeline();
     void readPosition();
+    void samplePosition(qint64 value);
     QTimer positionTimer;
     quint64 positionToken = 0;
-    bool reading = false, expanded = false;
+    bool reading = false, tracking = false, playing = false;
     QVariantList timeline;
 
     Backend &b;

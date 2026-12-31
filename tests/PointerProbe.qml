@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Window
 Window {
-    id: win; title: "HuM pointer probe"; visible: true; visibility: Window.FullScreen
+    id: win; title: "HUM pointer probe"; visible: true; visibility: Window.FullScreen
     color: "#162028"; property int clicks: 0; property int wheels: 0; property int keys: 0
     Text {
         anchors.centerIn: parent; color: "white"; font.pixelSize: 24

@@ -23,7 +23,7 @@ jobs:
 
       - uses: actions/checkout@v4
 
-      - name: Install HuM dependencies
+      - name: Install HUM dependencies
         run: >-
           pacman -S --noconfirm --needed base-devel cmake dbus glib2 python
           qt6-base qt6-declarative qt6-wayland qt6-svg qt6-imageformats

@@ -1,6 +1,5 @@
 #include "surface.h"
 #include "backend.h"
-#include "layout.h"
 
 #include <LayerShellQt/Window>
 #include <QGuiApplication>
@@ -14,6 +13,15 @@
 #include <xcb/shape.h>
 
 using Layer = LayerShellQt::Window;
+
+static HudLayout hudLayout(const QVariantMap &state)
+{
+    const auto cfg = state.value("cfg").toMap();
+    const int percent = qBound(75, cfg.value("scale", 100).toInt(), 160);
+    const bool lyrics = cfg.value("lyrics").toBool()
+        && state.value("lyrics").toMap().value("index", -1).toInt() >= 0;
+    return {percent, lyrics};
+}
 
 static bool probeLayer(wl_display *display)
 {
@@ -57,7 +65,7 @@ bool hasLayer()
 }
 
 Surface::Surface(QQuickWindow &win, Backend &b, QString filename)
-    : window(win), backend(b), store(filename, QSettings::IniFormat)
+    : window(win), backend(b), store(filename, QSettings::IniFormat), layout(hudLayout(b.data))
 {
     const auto platform = QGuiApplication::platformName();
     auto flags = Qt::Tool | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus
@@ -67,33 +75,33 @@ Surface::Surface(QQuickWindow &win, Backend &b, QString filename)
     else
         flags |= Qt::WindowTransparentForInput;
     window.setFlags(flags);
-    window.resize(hudSize);
+    window.resize(layout.size());
     window.setColor(Qt::transparent);
 
     if (platform.startsWith("wayland")) {
         if (!hasLayer() || !(layer = Layer::get(&window)))
-            qFatal("HuM: Wayland layer shell required");
+            qFatal("HUM: Wayland layer shell required");
         layer->setScope("hum");
         layer->setLayer(Layer::LayerOverlay);
         layer->setKeyboardInteractivity(Layer::KeyboardInteractivityNone);
         layer->setActivateOnShow(false);
         layer->setExclusiveZone(-1);
         layer->setAnchors({Layer::AnchorLeft, Layer::AnchorTop});
-        layer->setDesiredSize(hudSize);
+        layer->setDesiredSize(layout.size());
         layer->setCloseOnDismissed(false);
     } else if (platform == "xcb") {
         auto *native = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
         if (!native || !(xcb = native->connection()))
-            qFatal("HuM: no X11 connection");
+            qFatal("HUM: no X11 connection");
         auto *v = xcb_shape_query_version_reply(xcb, xcb_shape_query_version(xcb), nullptr);
         const bool ok = v && (v->major_version > 1 || (v->major_version == 1 && v->minor_version >= 1));
         std::free(v);
         if (!ok)
-            qFatal("HuM: X11 Shape 1.1 required");
+            qFatal("HUM: X11 Shape 1.1 required");
         window.installEventFilter(this);
         applyInput(); // A hidden QML window can already own an XID.
     } else if (platform != "offscreen") {
-        qFatal("HuM: unsupported display");
+        qFatal("HUM: unsupported display");
     }
     fade.setSingleShot(true);
     connect(&fade, &QTimer::timeout, this, [this] {
@@ -159,21 +167,28 @@ void Surface::selectScreen(QScreen *next)
     window.setScreen(next);
     screen = next;
     connect(screen, &QScreen::geometryChanged, this, [this] {
-        if (!screen->size().isEmpty())
-            place(compact);
+        if (!screen->size().isEmpty()) {
+            if (preview)
+                placePreview(target);
+            else
+                place(preferred);
+        }
         sync();
     });
-    const QPoint initial(screen->size().width() - 380, 48);
-    compact = store.value("pos/" + screen->name(), initial).toPoint();
+    const QPoint initial(screen->size().width() - layout.size().width() - 28, 48);
+    preferred = store.value("pos/" + screen->name(), initial).toPoint();
     if (!screen->size().isEmpty())
-        place(compact);
+        place(preferred);
     sync();
 }
 
-void Surface::place(QPoint requested)
+void Surface::place(QPoint requested, bool moved)
 {
-    const auto [top, dy] = position(requested, screen->size());
+    const auto [top, dy] = position(requested, screen->size(), layout);
     compact = top + QPoint(0, dy);
+    // A temporary lyric row or scale change must not overwrite the user's anchor.
+    if (moved)
+        preferred = compact;
     offset = dy;
     if (layer) {
         layer->setMargins({top.x(), top.y(), 0, 0});
@@ -194,7 +209,7 @@ void Surface::moveBy(int dx, int dy, bool end)
     if (!layer) {
         // X11 provides global coordinates; QML sends incremental screen deltas.
         if (dx || dy)
-            place(compact + QPoint(dx, dy ? dy - offset : 0));
+            place(compact + QPoint(dx, dy ? dy - offset : 0), true);
         if (end)
             save();
         return;
@@ -208,7 +223,7 @@ void Surface::moveBy(int dx, int dy, bool end)
             return;
         // Keep the grab surface stationary. Wayland pointer coordinates refer
         // to that surface, not the last margins sent to the compositor.
-        dragged = window.findChild<QQuickItem *>("card");
+        dragged = window.findChild<QQuickItem *>("hudContent");
         if (!dragged || !dragged->parentItem())
             return;
         originalParent = dragged->parentItem();
@@ -217,7 +232,7 @@ void Surface::moveBy(int dx, int dy, bool end)
             | Qt::WindowTransparentForInput | Qt::WindowStaysOnTopHint);
         preview->setScreen(screen);
         preview->setColor(Qt::transparent);
-        preview->resize(hudSize);
+        preview->resize(layout.size());
         auto *ghost = Layer::get(preview);
         ghost->setScope("hum-drag");
         ghost->setScreen(screen);
@@ -226,12 +241,16 @@ void Surface::moveBy(int dx, int dy, bool end)
         ghost->setExclusiveZone(-1);
         ghost->setActivateOnShow(false);
         ghost->setKeyboardInteractivity(Layer::KeyboardInteractivityNone);
-        ghost->setDesiredSize(hudSize);
+        ghost->setDesiredSize(layout.size());
         ghost->setCloseOnDismissed(false);
         dragged->setParentItem(preview->contentItem());
     }
-    const auto desired = compact + QPoint(dx, dy ? dy - offset : 0);
-    const auto [top, extra] = position(desired, screen->size());
+    placePreview(compact + QPoint(dx, dy ? dy - offset : 0));
+}
+
+void Surface::placePreview(QPoint requested)
+{
+    const auto [top, extra] = position(requested, screen->size(), layout);
     target = top + QPoint(0, extra);
     Layer::get(preview)->setMargins({top.x(), top.y(), 0, 0});
     if (!preview->isVisible())
@@ -255,7 +274,7 @@ void Surface::finishDrag(bool commit)
     old->hide();
     old->deleteLater();
     if (commit && screen) {
-        place(target);
+        place(target, true);
         save();
     }
 }
@@ -265,10 +284,10 @@ void Surface::save()
     if (!screen)
         return;
     store.setValue("screen", screen->name());
-    store.setValue("pos/" + screen->name(), compact);
+    store.setValue("pos/" + screen->name(), preferred);
     store.sync();
     if (store.status() != QSettings::NoError)
-        qWarning("HuM: could not save the HUD position");
+        qWarning("HUM: could not save the HUD position");
 }
 
 void Surface::sync()
@@ -279,10 +298,28 @@ void Surface::sync()
         window.hide();
         return;
     }
-    const auto mode = backend.data.value("mode").toString();
-    if (mode != "pinned" && mode != "hover")
+    const auto updated = hudLayout(backend.data);
+    if (updated.size() != layout.size()) {
+        layout = updated;
+        if (layer)
+            layer->setDesiredSize(layout.size());
+        window.resize(layout.size());
+        if (preview) {
+            // Keep the grab origin fixed even if lyrics arrive during a drag.
+            Layer::get(preview)->setDesiredSize(layout.size());
+            preview->resize(layout.size());
+            placePreview(target);
+        } else {
+            place(preferred);
+        }
+    }
+    auto mode = backend.data.value("mode").toString();
+    if (preview && mode != "pinned" && mode != "hover") {
         finishDrag(false);
-    const auto next = hit(mode, backend.data.value("hover").toBool(), offset);
+        place(preferred); // Replay any resize deferred during the grab.
+        mode = backend.data.value("mode").toString();
+    }
+    const auto next = hit(mode, backend.data.value("hover").toBool(), offset, layout);
     if (next != region) {
         region = next;
         applyInput();
@@ -321,14 +358,15 @@ void Surface::applyInput()
     }
     if (!window.handle())
         return; // SurfaceCreated installs the initial shape before the XCB map.
-    const auto d = window.devicePixelRatio();
-    const xcb_rectangle_t rect { int16_t(qRound(region.x() * d)), int16_t(qRound(region.y() * d)),
-        uint16_t(qRound(region.width() * d)), uint16_t(qRound(region.height() * d)) };
+    const auto pixels = hit(backend.data.value("mode").toString(), backend.data.value("hover").toBool(),
+                            offset, layout, window.devicePixelRatio());
+    const xcb_rectangle_t rect { int16_t(pixels.x()), int16_t(pixels.y()),
+        uint16_t(pixels.width()), uint16_t(pixels.height()) };
     const auto cookie = xcb_shape_rectangles_checked(xcb, XCB_SHAPE_SO_SET, XCB_SHAPE_SK_INPUT,
         XCB_CLIP_ORDERING_UNSORTED, window.winId(), 0, 0, region.isEmpty() ? 0 : 1, &rect);
     auto *error = xcb_request_check(xcb, cookie);
     if (error || xcb_connection_has_error(xcb)) {
         std::free(error);
-        qFatal("HuM: could not set X11 input shape");
+        qFatal("HUM: could not set X11 input shape");
     }
 }

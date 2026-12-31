@@ -187,7 +187,7 @@ private slots:
         QCOMPARE(card->size(), QSizeF(320, 64));
         auto *title = ui.item("track");
         QVERIFY(title);
-        QCOMPARE(title->property("text").toString(), "System audio");
+        QCOMPARE(title->property("text").toString(), "HUM");
         ui.capture("idle");
         ui.populate();
         QCOMPARE(title->property("text").toString(), "Night Crossing");
@@ -236,6 +236,144 @@ private slots:
         QCOMPARE(ui.item("artist")->property("text").toString(), "No audio monitor");
         ui.backend.command("toggle");
         QTRY_COMPARE(card->opacity(), 0.0);
+    }
+
+    void matchingLettersSlide()
+    {
+        Scene ui;
+        QVERIFY(ui.window);
+        auto change = [&](QString title, QString artist) {
+            ui.backend.put("media", QVariantMap {{"title", title}, {"artist", artist}});
+        };
+        change("ABBA", "Tide");
+        ui.backend.command("toggle");
+        ui.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        QTRY_COMPARE(ui.item("card")->opacity(), 1.0);
+        auto *track = ui.item("track");
+        auto *artist = ui.item("artist");
+        QVERIFY(track && artist);
+        auto letters = [](QQuickItem *label, QString text) {
+            QList<QQuickItem *> result;
+            for (auto *item : label->parentItem()->childItems())
+                if (item != label && item->property("text").toString() == text)
+                    result << item;
+            return result;
+        };
+        change("XXBB", "Wide");
+        QCOMPARE(track->property("text").toString(), "XXBB");
+        QCOMPARE(artist->property("text").toString(), "Wide");
+        const auto bs = letters(track, "B");
+        const auto as = letters(track, "A");
+        const auto xs = letters(track, "X");
+        QCOMPARE(bs.size(), 2);
+        QCOMPARE(as.size(), 2);
+        QCOMPARE(xs.size(), 2);
+        QCOMPARE(letters(artist, "i").size(), 1);
+        const auto start = bs.first()->x();
+        QVERIFY(start < bs.last()->x());
+        QCOMPARE(xs.first()->opacity(), 0.0);
+        QCOMPARE(as.first()->opacity(), 1.0);
+        QTest::qWait(70);
+        QCOMPARE(letters(track, "B"), bs);
+        QCOMPARE(letters(track, "A"), as);
+        QCOMPARE(letters(track, "X"), xs);
+        QVERIFY(bs.first()->x() > start && bs.first()->x() < bs.last()->x());
+        QCOMPARE(bs.first()->opacity(), 1.0);
+        QVERIFY(as.first()->opacity() > 0 && as.first()->opacity() < 1);
+        QVERIFY(xs.first()->opacity() > 0 && xs.first()->opacity() < 1);
+        const auto mid = bs.first()->x();
+        change("BB", "Tide");
+        QCOMPARE(letters(track, "B").size(), 2);
+        QCOMPARE(letters(track, "B").first()->x(), mid);
+        QTRY_VERIFY_WITH_TIMEOUT(letters(track, "B").isEmpty(), 700);
+        QCOMPARE(track->property("text").toString(), "BB");
+        QVERIFY(track->isVisible() && artist->isVisible());
+        if (!qEnvironmentVariableIsEmpty("HUM_UI_SHOTS")) {
+            change("Night Crossing", "Low Tide");
+            ui.capture("before-morph");
+            change("Bright Skies", "Rising Tide");
+            for (int i = 1; i <= 5; ++i) {
+                QTest::qWait(55);
+                QVERIFY(ui.window->grabWindow().save(qEnvironmentVariable("HUM_UI_SHOTS") + QString("/morph-%1.png").arg(i)));
+            }
+            ui.capture("after-morph");
+        }
+    }
+
+    void morphLayoutAndMotion()
+    {
+        Scene ui;
+        QVERIFY(ui.window);
+        ui.backend.command("toggle");
+        ui.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        QTRY_COMPARE(ui.item("card")->opacity(), 1.0);
+        auto *track = ui.item("track");
+        QVERIFY(track);
+        auto change = [&](QString title) { ui.backend.put("media", QVariantMap {{"title", title}}); };
+        change("Cafe\u0301 · " + QString(500, 'x'));
+        QVERIFY(track->property("truncated").toBool());
+        QVERIFY(!track->isVisible());
+        const auto parts = track->parentItem()->childItems();
+        QVERIFY(parts.size() < 60);
+        QStringList strings;
+        for (auto *item : parts)
+            if (item != track) strings << item->property("text").toString();
+        QVERIFY(strings.contains("e\u0301") || strings.contains("é"));
+        QVERIFY(strings.contains("…"));
+        change("مرحبا 👨‍👩‍👧‍👦");
+        QVERIFY(track->isVisible());
+        QCOMPARE(track->property("text").toString(), "مرحبا 👨‍👩‍👧‍👦");
+        change("First");
+        change("Second");
+        QVERIFY(!track->isVisible());
+        ui.backend.put("cfg", QVariantMap {{"motion", false}, {"fontFamily", "DejaVu Sans"}});
+        QVERIFY(track->isVisible());
+        change("Third");
+        QCOMPARE(track->property("text").toString(), "Third");
+        QVERIFY(track->isVisible());
+        for (auto *name : {"track", "artist", "elapsed", "duration"})
+            QCOMPARE(ui.item(name)->property("font").value<QFont>().family(), "DejaVu Sans");
+        ui.language("ar");
+        ui.backend.put("cfg", QVariantMap {{"motion", true}});
+        change("Fourth");
+        QVERIFY(track->isVisible());
+    }
+
+    void transportShapes()
+    {
+        Scene ui;
+        QVERIFY(ui.window);
+        ui.populate();
+        ui.backend.command("expand");
+        ui.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        QTRY_COMPARE(ui.item("controls")->opacity(), 1.0);
+        QImage play;
+        for (auto *cmd : {"prev", "next", "play", "pause"}) {
+            const bool pause = QByteArray(cmd) == "pause";
+            if (pause) {
+                auto media = ui.backend.data["media"].toMap();
+                media["playing"] = true;
+                ui.backend.put("media", media);
+            }
+            auto *key = ui.item(pause ? "play" : cmd);
+            QVERIFY(key);
+            // Inside the button, intermediate colors must come from smoothed
+            // icon edges, not the circular button outline or the card border.
+            auto center = key->mapToScene(key->boundingRect().center());
+            auto dpr = ui.window->devicePixelRatio();
+            auto icon = ui.window->grabWindow().copy(QRectF((center - QPointF(9, 9)) * dpr,
+                                                            QSizeF(18, 18) * dpr).toAlignedRect());
+            QSet<QRgb> colors;
+            for (int y = 0; y < icon.height(); ++y)
+                for (int x = 0; x < icon.width(); ++x) colors.insert(icon.pixel(x, y));
+            QVERIFY2(colors.size() >= 4, cmd);
+            if (QByteArray(cmd) == "play") play = icon;
+            if (pause) QVERIFY(icon != play);
+        }
+        ui.capture("paused-control");
     }
 
     void panelClick()
@@ -319,6 +457,9 @@ private slots:
     void desktopHoverAndDrag()
     {
         Scene ui;
+        auto passive = ui.prefs.cfg;
+        passive["hover"] = false;
+        QVERIFY(ui.prefs.save(passive));
         QVERIFY(ui.window);
         ui.backend.command("toggle");
         ui.window->show();
@@ -375,7 +516,7 @@ private slots:
         ui.lightTheme();
         auto *track = ui.item("track");
         QVERIFY(track);
-        QTRY_COMPARE(track->property("text").toString(), QString::fromUtf8("Dźwięk systemu"));
+        QTRY_COMPARE(track->property("text").toString(), QStringLiteral("HUM"));
         QTRY_COMPARE(track->property("color").value<QColor>(), ui.theme.foreground());
         ui.capture("light-pl");
         ui.populate();
@@ -396,7 +537,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(ui.window));
         auto *slider = ui.item("sensitivity");
         QVERIFY(slider);
-        QCOMPARE(slider->property("value").toInt(), 150);
+        QCOMPARE(slider->property("value").toInt(), 175);
         auto *bar = ui.item("spectrum")->childItems().first();
         slider->setProperty("value", 50);
         QTRY_VERIFY_WITH_TIMEOUT(bar->height() < 8, 500);
@@ -416,8 +557,8 @@ private slots:
         auto *slider = ui.item("pulseSensitivity");
         auto *row = ui.item("pulseBands");
         QVERIFY(slider && row);
-        QCOMPARE(slider->property("value").toInt(), 100);
-        QCOMPARE(ui.window->property("bandMask").toInt(), 7);
+        QCOMPARE(slider->property("value").toInt(), 150);
+        QCOMPARE(ui.window->property("bandMask").toInt(), 3);
         slider->forceActiveFocus(Qt::TabFocusReason);
         QTest::qWait(100);
         auto buttons = row->childItems();
@@ -427,19 +568,136 @@ private slots:
             QTest::mouseClick(ui.window, Qt::LeftButton, Qt::NoModifier,
                               key->mapToScene(key->boundingRect().center()).toPoint());
         }
-        QCOMPARE(ui.window->property("bandMask").toInt(), 2053);
+        QCOMPARE(ui.window->property("bandMask").toInt(), 2049);
         slider->setProperty("value", 165);
         ui.capture("pulse-pl");
         ui.click("apply");
         ui.prefs.load();
-        QCOMPARE(ui.prefs.cfg["pulseBands"].toInt(), 2053);
+        QCOMPARE(ui.prefs.cfg["pulseBands"].toInt(), 2049);
         QCOMPARE(ui.prefs.cfg["pulseSensitivity"].toInt(), 165);
-        QCOMPARE(ui.prefs.cfg["sensitivity"].toInt(), 150);
+        QCOMPARE(ui.prefs.cfg["sensitivity"].toInt(), 175);
         for (auto key : {"pulseBands", "pulseSensitivity"}) {
             auto invalid = ui.prefs.cfg;
             invalid[key] = 4096;
             QVERIFY(!ui.prefs.save(invalid));
         }
+    }
+
+    void scaledLyricsControls()
+    {
+        Scene ui;
+        QVERIFY(ui.window);
+        ui.populate();
+        ui.backend.command("expand");
+        ui.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        auto cfg = ui.prefs.cfg;
+        cfg["lyrics"] = true;
+        cfg["motion"] = false;
+        QSignalSpy action(&ui.backend, &Backend::action);
+        ui.backend.put("lyrics", QVariantMap{{"index", 0}, {"current", "Long line for font scaling and layout"}});
+        for (auto scale : {75, 120, 160, 100}) {
+            cfg["scale"] = scale;
+            QVERIFY(ui.prefs.save(cfg));
+            auto *card = ui.item("card");
+            auto *controls = ui.item("controls");
+            QTRY_COMPARE(card->height(), 208.0);
+            QTRY_VERIFY(controls->isEnabled());
+            const auto mapped = card->mapRectToScene(card->boundingRect());
+            QVERIFY(qAbs(mapped.width() - 3.2 * scale) < 1);
+            QVERIFY(QRectF(QPointF(), ui.window->size()).contains(mapped));
+            action.clear();
+            ui.click("play");
+            QCOMPARE(action.count(), 1);
+            QCOMPARE(action.first().first().toString(), "play");
+        }
+    }
+
+    void stylesAndLyrics()
+    {
+        Scene ui;
+        QVERIFY(ui.window);
+        ui.populate();
+        ui.backend.command("expand");
+        ui.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        auto *card = ui.item("card");
+        auto cfg = ui.prefs.cfg;
+        cfg["lyrics"] = true;
+        cfg["fontFamily"] = "Noto Sans";
+        const QStringList palettes{"lagoon", "peach", "matcha", "paper", "mono", "dusk"};
+        const QStringList styles{"halo", "duo", "capsule"};
+        QSet<QRgb> backgrounds;
+        for (int i = 0; i < palettes.size(); ++i) {
+            cfg["palette"] = palettes[i];
+            cfg["style"] = styles[i % 3];
+            QVERIFY(ui.prefs.save(cfg));
+            backgrounds.insert(card->property("base").value<QColor>().rgb());
+            ui.capture(palettes[i]);
+        }
+        QCOMPARE(backgrounds.size(), palettes.size());
+        ui.backend.put("lyrics", QVariantMap{{"index", 3}, {"previous", "Previous"}, {"current", "Line A"}, {"next", "Line B"}});
+        auto *strip = ui.item("lyricsStrip");
+        QVERIFY(strip && strip->isVisible());
+        QTRY_COMPARE(strip->property("activeText").toString(), "Line A");
+        ui.backend.put("lyrics", QVariantMap{{"index", 4}, {"previous", "Line A"}, {"current", "Line B"}, {"next", "Line C"}});
+        QTRY_COMPARE(strip->property("activeText").toString(), "Line B");
+        QTRY_COMPARE(card->height(), 208.0);
+        QTRY_VERIFY(ui.item("controls")->isEnabled());
+        QVERIFY(ui.item("controls")->y() >= strip->y() + strip->height());
+        ui.capture("expanded-lyrics");
+        ui.backend.command("expand");
+        QTRY_COMPARE(card->height(), 88.0);
+        ui.capture("compact-lyrics");
+        ui.backend.put("lyrics", QVariantMap{});
+        QTRY_VERIFY(!strip->isVisible());
+    }
+
+    void personalization()
+    {
+        Scene ui("Settings");
+        QVERIFY(ui.window && QTest::qWaitForWindowExposed(ui.window));
+        for (auto id : {"fontBox", "sizeSlider", "idleMinutes", "autoHide"})
+            QVERIFY2(ui.item(id), id);
+        QVERIFY(ui.item("autoHide")->property("checked").toBool());
+        QVERIFY(ui.item("fontBox")->property("count").toInt() >= 1);
+        ui.item("fontBox")->setProperty("currentIndex", qMin(1, ui.prefs.fonts().size() - 1));
+        ui.item("sizeSlider")->setProperty("value", 115);
+        ui.item("idleMinutes")->setProperty("value", 8);
+        ui.item("styleBox")->setProperty("currentIndex", 5);
+        ui.item("paletteBox")->setProperty("currentIndex", 3);
+        ui.capture("personalization");
+        ui.click("apply");
+        ui.prefs.load();
+        QCOMPARE(ui.prefs.cfg["fontFamily"].toString(), ui.item("fontBox")->property("displayText").toString());
+        QCOMPARE(ui.prefs.cfg["scale"].toInt(), 115);
+        QCOMPARE(ui.prefs.cfg["idleMinutes"].toInt(), 8);
+        QCOMPARE(ui.prefs.cfg["style"].toString(), "halo");
+        QCOMPARE(ui.prefs.cfg["palette"].toString(), "lagoon");
+        ui.item("autoHide")->setProperty("checked", false);
+        QVERIFY(!ui.item("idleMinutes")->isEnabled());
+        ui.click("apply");
+        QVERIFY(!ui.prefs.cfg["autoHide"].toBool());
+    }
+
+    void lyricsToggle()
+    {
+        Scene ui("Settings");
+        QVERIFY(ui.window && QTest::qWaitForWindowExposed(ui.window));
+        auto *toggle = ui.item("lyrics");
+        QVERIFY(toggle);
+        QVERIFY(!toggle->property("checked").toBool());
+        toggle->forceActiveFocus(Qt::TabFocusReason);
+        ui.click("lyrics");
+        ui.click("apply");
+        ui.prefs.load();
+        QVERIFY(ui.prefs.cfg.value("lyrics").toBool());
+        ui.language("pl");
+        toggle->forceActiveFocus(Qt::TabFocusReason);
+        ui.capture("lyrics-settings");
+        ui.click("lyrics");
+        ui.click("save");
+        QVERIFY(!ui.prefs.cfg.value("lyrics").toBool());
     }
 
     void loginToggle()
@@ -519,7 +777,7 @@ private slots:
             QCOMPARE(ui.prefs.cfg["toggleKey"].toString(), "SUPER+SHIFT+CTRL+M");
         }
         ui.prefs.readBindings({QJsonObject{{"key", "m"}, {"modmask", 64}, {"description", "Minimize"}},
-                               QJsonObject{{"key", "M"}, {"modmask", 65}, {"description", "HuM: menu"}}});
+                               QJsonObject{{"key", "M"}, {"modmask", 65}, {"description", "HUM: menu"}}});
         toggle->setProperty("text", "Super+M");
         ui.click("apply");
         QVERIFY(ui.item("notice")->isVisible());
@@ -542,11 +800,11 @@ private slots:
         for (auto name : {"styleBox", "paletteBox", "bg", "fg", "accent", "radiusBox", "opacityBox",
                           "motion", "glow", "hoverBox", "web", "save", "apply", "preview", "notice"})
             QVERIFY2(ui.item(name), name);
-        QVERIFY(!ui.item("hoverBox")->property("checked").toBool());
+        QVERIFY(ui.item("hoverBox")->property("checked").toBool());
         QVERIFY(ui.item("web")->property("checked").toBool());
         ui.item("web")->setProperty("checked", false);
-        ui.item("styleBox")->setProperty("currentIndex", 4);
-        ui.item("paletteBox")->setProperty("currentIndex", 2);
+        ui.item("styleBox")->setProperty("currentIndex", 7);
+        ui.item("paletteBox")->setProperty("currentIndex", 8);
         ui.item("radiusBox")->setProperty("value", 7);
         ui.item("opacityBox")->setProperty("value", 86);
         ui.item("bg")->setProperty("text", "#151124");
@@ -591,7 +849,7 @@ private slots:
         QCOMPARE(ui.item("styleBox")->property("currentIndex").toInt(), 2);
         ui.item("hoverBox")->forceActiveFocus(Qt::TabFocusReason);
         ui.click("hoverBox");
-        QVERIFY(ui.item("hoverBox")->property("checked").toBool());
+        QVERIFY(!ui.item("hoverBox")->property("checked").toBool());
         ui.capture("settings-da");
         ui.language("pl");
         ui.window->resize(ui.window->minimumSize());
@@ -604,7 +862,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(bar->height() >= scroll->height() - 1, 500);
         QVERIFY(bar->mapToItem(scroll, QPointF()).x() >= scroll->width() - 14);
         ui.item("styleBox")->forceActiveFocus(Qt::TabFocusReason);
-        for (int i = 0; i < 30 && !web->hasActiveFocus(); ++i)
+        for (int i = 0; i < 50 && !web->hasActiveFocus(); ++i)
             QTest::keyClick(ui.window, Qt::Key_Tab);
         QVERIFY(web->hasActiveFocus());
         QTRY_VERIFY_WITH_TIMEOUT(web->mapToItem(scroll, {0, web->height()}).y() <= scroll->height() + 1, 600);
@@ -613,7 +871,7 @@ private slots:
         ui.capture("settings-rtl");
         QTest::keyClick(ui.window, Qt::Key_Escape);
         QTRY_VERIFY(!ui.window->isVisible());
-        QVERIFY(!ui.prefs.cfg["hover"].toBool());
+        QVERIFY(ui.prefs.cfg["hover"].toBool());
     }
 
     void settingsKeyboard()
@@ -637,9 +895,9 @@ private slots:
         QVERIFY(menu.pixelColor(pixel) != page.pixelColor(pixel));
         QTest::keyClick(ui.window, Qt::Key_End);
         QTest::keyClick(ui.window, Qt::Key_Return);
-        QTRY_COMPARE(choice->property("currentIndex").toInt(), 4);
+        QTRY_COMPARE(choice->property("currentIndex").toInt(), 7);
         ui.language("pl");
-        QCOMPARE(choice->property("currentIndex").toInt(), 4);
+        QCOMPARE(choice->property("currentIndex").toInt(), 7);
         ui.click("paletteBox");
         ui.capture("palette-menu");
         QTest::keyClick(ui.window, Qt::Key_End);

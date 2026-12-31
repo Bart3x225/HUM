@@ -1,10 +1,40 @@
 #include "backend.h"
 
+Backend::Backend(QObject *parent) : QObject(parent)
+{
+    idle.setObjectName("idleDeadline");
+    idle.setSingleShot(true);
+    idle.setTimerType(Qt::PreciseTimer);
+    connect(&idle, &QTimer::timeout, this, [this] {
+        automatic = true;
+        put("mode", "hidden");
+    });
+}
+
+void Backend::syncIdle()
+{
+    const auto cfg = data.value("cfg").toMap();
+    const bool waiting = cfg.value("autoHide", true).toBool()
+        && !data.value("media").toMap().value("playing").toBool();
+    if (data.value("mode") != "hidden") automatic = false;
+    if (!waiting && automatic) {
+        automatic = false;
+        data["mode"] = "compact";
+    }
+    if (!waiting || data.value("mode") == "hidden") {
+        idle.stop();
+        return;
+    }
+    const int delay = 60000 * qBound(1, cfg.value("idleMinutes", 5).toInt(), 60);
+    if (!idle.isActive() || idle.interval() != delay) idle.start(delay);
+}
+
 void Backend::put(QString k, QVariant v)
 {
     if (data.value(k) == v)
         return;
     data.insert(k, v);
+    if (k == "cfg" || k == "media" || k == "mode") syncIdle();
     emit changed();
 }
 

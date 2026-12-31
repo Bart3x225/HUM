@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=HuM
-Name[pl]=HuM
-Comment=Heads up music
+Name=HUM
+Name[pl]=HUM
+Comment=Heads Up Music
 Comment[pl]=Muzyka nad oknami
 Exec=hum toggle
 Icon=hum

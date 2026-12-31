@@ -5,7 +5,7 @@
 #include <QFileInfo>
 #include <QTemporaryFile>
 
-// The XDG entry is the setting: deleting it outside HuM must also disable login.
+// The XDG entry is the setting: deleting it outside HUM must also disable login.
 class Autostart {
     QString path;
     QByteArray entry;
@@ -20,8 +20,8 @@ public:
         // Desktop Entry escaping happens before Exec argument quoting.
         exe.replace("\\", "\\\\\\\\").replace("\"", "\\\\\"").replace("$", "\\\\$")
             .replace("`", "\\\\`").replace("%", "%%");
-        entry = "[Desktop Entry]\nType=Application\nName=HuM\nIcon=hum\nTerminal=false\n"
-                "X-HuM-Managed=true\nExec=\"" + exe.toUtf8() + "\" start\n";
+        entry = "[Desktop Entry]\nType=Application\nName=HUM\nIcon=hum\nTerminal=false\n"
+                "X-HUM-Managed=true\nExec=\"" + exe.toUtf8() + "\" start\n";
     }
 
     bool enabled() const
@@ -30,7 +30,13 @@ public:
         if (path.isEmpty() || entry.isEmpty() || info.isSymLink() || !info.isFile() || info.size() != entry.size())
             return false;
         QFile file(path);
-        return file.open(QIODevice::ReadOnly) && file.read(entry.size() + 1) == entry;
+        if (!file.open(QIODevice::ReadOnly)) return false;
+        const auto actual = file.read(entry.size() + 1);
+        // Previous managed entries are still ours. Keep the executable path exact.
+        auto legacy = entry;
+        legacy.replace("Name=HUM\n", "Name=HuM\n");
+        legacy.replace("X-HUM-Managed=", "X-HuM-Managed=");
+        return actual == entry || actual == legacy;
     }
 
     bool setEnabled(bool on) const

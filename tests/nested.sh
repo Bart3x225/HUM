@@ -42,15 +42,18 @@ click() {
     count=$(grep -c 'probe-click' build/nested-probe.log || true)
     if [[ "$count" != "$1" ]]; then grep -E "capabilities|pointer@|^qml:|error" build/nested-probe.log || true; echo "Expected $1 clicks, observed $count"; exit 1; fi
     grep -q "probe-click $1 true" build/nested-probe.log
-    swaymsg -s "$SWAYSOCK" -t get_tree -r | jq -e '..|objects|select(.focused? == true and .name == "HuM pointer probe")' >/dev/null
+    swaymsg -s "$SWAYSOCK" -t get_tree -r | jq -e '..|objects|select(.focused? == true and .name == "HUM pointer probe")' >/dev/null
     echo "probe clicks: $count, focus retained"
 }
 kill -0 "$probe" "$pointer" "$kbd"
 click 1
 if [[ ${1:-} == probe ]]; then exit 0; fi
 WAYLAND_DEBUG=client build/hum toggle >build/nested-hum.log 2>&1 & hud=$!
-gdbus wait --session --timeout 5 eu.bartserver.HuM
-sleep 1
+gdbus wait --session --timeout 5 eu.bartserver.HUM
+sleep 0.6
+# Hover is now the desktop default. Explicitly enter passive game mode.
+build/hum safe
+sleep 0.4
 click 2
 build/hum expand; sleep 0.35; click 2
 build/hum safe; sleep 0.35; click 3

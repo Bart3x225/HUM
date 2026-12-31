@@ -7,7 +7,7 @@ import QtQuick.Layouts
 ApplicationWindow {
     id: win
     visible: true
-    title: "HuM · " + qsTr("Settings")
+    title: "HUM · " + qsTr("Settings")
     width: 496; height: 704
     minimumWidth: 360; minimumHeight: 420
     color: theme.background
@@ -21,9 +21,9 @@ ApplicationWindow {
     readonly property color secondary: Qt.alpha(ink, 0.72)
     readonly property color rule: Qt.alpha(ink, 0.12)
     readonly property color field: Qt.alpha(ink, 0.066)
-    readonly property var styles: ["sharp", "modern", "rounded", "glass", "custom"]
-    readonly property var palettes: ["cover", "omarchy", "manual"]
-    readonly property bool manual: paletteBox.currentIndex === 2
+    readonly property var styles: ["sharp", "modern", "rounded", "glass", "capsule", "halo", "duo", "custom"]
+    readonly property var palettes: ["cover", "omarchy", "dusk", "lagoon", "peach", "matcha", "paper", "mono", "manual"]
+    readonly property bool manual: palettes[paletteBox.currentIndex] === "manual"
     readonly property bool invalid: manual && !(bg.valid && fg.valid && accent.valid)
     readonly property bool badKeys: !expandKey.combo || !toggleKey.combo || expandKey.combo === toggleKey.combo
     readonly property bool conflict: expandKey.busy || toggleKey.busy
@@ -43,6 +43,8 @@ ApplicationWindow {
         sensitivity: Math.round(gain.value),
         pulseBands: bandMask, pulseSensitivity: Math.round(pulseGain.value),
         expandKey: expandKey.combo, toggleKey: toggleKey.combo,
+        lyrics: lyricsBox.checked, fontFamily: fontBox.displayText || initial.fontFamily,
+        scale: Math.round(sizeSlider.value), autoHide: idleBox.checked, idleMinutes: Math.round(minutes.value),
         motion: motion.checked, glow: glow.checked, hover: hoverBox.checked, https: web.checked
     })
     onDraftChanged: { failed = false; applied = false }
@@ -101,10 +103,13 @@ ApplicationWindow {
         displayText: labels[currentIndex] || ""
         popup.y: height + 4
         popup.padding: 3
+        popup.height: Math.min(40 * labels.length + 6, 286, win.height - 32)
+        popup.margins: 8
         popup.background: Rectangle {
             color: Qt.tint(theme.background, win.field)
             border.color: win.rule
-            radius: theme.radius
+            radius: Math.max(12, theme.radius)
+            antialiasing: true
         }
         delegate: ItemDelegate {
             required property int index
@@ -123,7 +128,8 @@ ApplicationWindow {
         font { family: "Noto Sans"; pixelSize: 14; weight: Font.Medium }
         Material.roundedScale: theme.radius
         background: Rectangle {
-            radius: theme.radius
+            radius: Math.max(12, theme.radius)
+            antialiasing: true
             color: choice.hovered ? Qt.alpha(win.ink, 0.1) : win.field
             border.color: choice.visualFocus ? theme.accent : win.rule
         }
@@ -154,7 +160,8 @@ ApplicationWindow {
         background: Rectangle {
             color: win.field
             border.color: !keyField.combo || keyField.busy ? theme.colors.red : keyField.activeFocus ? theme.accent : win.rule
-            radius: theme.radius
+            radius: Math.max(12, theme.radius)
+            antialiasing: true
         }
     }
     component ColorField: TextField {
@@ -175,7 +182,8 @@ ApplicationWindow {
         background: Rectangle {
             color: win.field
             border.color: !hex.valid ? theme.colors.red : hex.activeFocus ? theme.accent : win.rule
-            radius: theme.radius
+            radius: Math.max(12, theme.radius)
+            antialiasing: true
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 x: 8; width: 12; height: 12; radius: 6
@@ -225,7 +233,8 @@ ApplicationWindow {
         Accessible.description: detail
         implicitHeight: Math.max(40, copy.implicitHeight + 10)
         background: Rectangle {
-            radius: theme.radius
+            radius: Math.max(12, theme.radius)
+            antialiasing: true
             color: toggle.hovered ? Qt.alpha(win.ink, 0.04) : "transparent"
             border.color: toggle.visualFocus ? theme.accent : "transparent"
         }
@@ -273,7 +282,8 @@ ApplicationWindow {
         topInset: 0; bottomInset: 0
         implicitWidth: Math.max(80, contentItem.implicitWidth + 28)
         background: Rectangle {
-            radius: theme.radius
+            radius: Math.max(12, theme.radius)
+            antialiasing: true
             color: button.primary ? theme.accent : button.hovered ? Qt.alpha(win.ink, 0.12) : win.field
             border.color: button.visualFocus ? win.ink : "transparent"
             opacity: button.down ? 0.76 : 1
@@ -300,7 +310,7 @@ ApplicationWindow {
             Layout.bottomMargin: 14
             spacing: 10
             Text {
-                text: "HuM"
+                text: "HUM"
                 color: win.ink
                 font { family: "Noto Sans"; pixelSize: 21; weight: Font.Bold }
             }
@@ -319,11 +329,13 @@ ApplicationWindow {
             Layout.fillWidth: true
             implicitHeight: win.height < 550 ? 84 : 100
             color: Qt.alpha(win.ink, theme.light ? 0.09 : 0.07)
-            radius: theme.radius
+            radius: Math.max(12, theme.radius)
+            antialiasing: true
             HudCard {
                 objectName: "preview"
                 anchors.centerIn: parent
                 cfg: win.draft
+                scale: Math.min(win.draft.scale / 100, (parent.width - 22) / 320, (parent.height - 16) / 64)
                 media: ({title: "Midnight Sun", artist: "Soft Focus"})
                 art: ({tint: "#8661c9"})
                 frame: ({bars: [0.2, 0.4, 0.7, 0.45, 0.9, 0.6, 0.38, 0.54, 0.72, 0.45, 0.26, 0.12]})
@@ -347,7 +359,7 @@ ApplicationWindow {
                 readonly property int gutter: scroll.overflow ? 14 : 0
                 x: scroll.mirrored ? gutter : 0
                 width: scroll.availableWidth - gutter
-                spacing: win.manual || styleBox.currentIndex === 4 || win.height < 630 ? 4 : 12
+                spacing: win.manual || win.styles[styleBox.currentIndex] === "custom" || win.height < 630 ? 4 : 12
                 GridLayout {
                     Layout.fillWidth: true
                     Layout.topMargin: 4
@@ -361,14 +373,16 @@ ApplicationWindow {
                         id: styleBox
                         objectName: "styleBox"
                         Accessible.name: shapeLabel.text
-                        labels: [qsTr("Sharp"), qsTr("Modern"), qsTr("Rounded"), qsTr("Liquid Glass"), qsTr("Custom")]
+                        labels: [qsTr("Sharp"), qsTr("Modern"), qsTr("Rounded"), qsTr("Liquid Glass"),
+                                 qsTr("Capsule"), "Halo", "Duo", qsTr("Custom")]
                         currentIndex: win.styles.indexOf(win.initial.style)
                     }
                     Choice {
                         id: paletteBox
                         objectName: "paletteBox"
                         Accessible.name: colorLabel.text
-                        labels: [qsTr("Cover"), "Omarchy", qsTr("Manual")]
+                        labels: [qsTr("Cover"), "Omarchy", "Dusk", "Lagoon", "Peach", "Matcha",
+                                 "Paper", "Mono", qsTr("Manual")]
                         currentIndex: win.palettes.indexOf(win.initial.palette)
                     }
                 }
@@ -388,7 +402,7 @@ ApplicationWindow {
                 }
                 Adjust {
                     id: radiusBox
-                    visible: styleBox.currentIndex === 4
+                    visible: win.styles[styleBox.currentIndex] === "custom"
                     controlName: "radiusBox"; label: qsTr("Radius"); unit: " px"
                     from: 0; to: 32; value: win.initial.radius
                 }
@@ -397,6 +411,18 @@ ApplicationWindow {
                     visible: styleBox.currentIndex !== 3
                     controlName: "opacityBox"; label: qsTr("Opacity"); unit: "%"
                     from: 70; to: 100; value: win.initial.opacity
+                }
+                Caption { id: fontLabel; text: qsTr("Player font") }
+                Choice {
+                    id: fontBox; objectName: "fontBox"
+                    Accessible.name: fontLabel.text
+                    labels: prefs.fonts
+                    currentIndex: labels.indexOf(win.initial.fontFamily)
+                }
+                Adjust {
+                    id: sizeSlider
+                    controlName: "sizeSlider"; label: qsTr("Bar size"); unit: "%"
+                    from: 75; to: 160; value: win.initial.scale
                 }
                 Line { Layout.topMargin: 5; Layout.bottomMargin: 4 }
                 Adjust {
@@ -431,8 +457,8 @@ ApplicationWindow {
                             implicitWidth: contentItem.implicitWidth + 16
                             implicitHeight: 30
                             text: modelData
-                            primary: win.bandMask === [7, 4095, 0][index]
-                            onClicked: win.bandMask = [7, 4095, 0][index]
+                            primary: win.bandMask === [3, 4095, 0][index]
+                            onClicked: win.bandMask = [3, 4095, 0][index]
                         }
                     }
                 }
@@ -464,7 +490,8 @@ ApplicationWindow {
                             onClicked: win.bandMask ^= 1 << index
                             background: Rectangle {
                                 color: band.selected ? Qt.alpha(theme.accent, 0.15) : win.field
-                                radius: Math.min(7, theme.radius)
+                                radius: 8
+                                antialiasing: true
                                 border.color: band.visualFocus ? win.ink : band.hovered ? theme.accent : "transparent"
                             }
                             contentItem: Item {
@@ -505,6 +532,25 @@ ApplicationWindow {
                     text: qsTr("Expand on hover")
                     detail: qsTr("Captures the pointer over the card. Leave off for games.")
                     checked: win.initial.hover
+                }
+                Toggle {
+                    id: idleBox; objectName: "autoHide"
+                    text: qsTr("Hide when idle")
+                    detail: qsTr("Show again when playback resumes, unless hidden manually.")
+                    checked: win.initial.autoHide
+                }
+                Adjust {
+                    id: minutes
+                    controlName: "idleMinutes"; label: qsTr("Hide after"); unit: " min"
+                    from: 1; to: 60; value: win.initial.idleMinutes
+                    enabled: idleBox.checked
+                    opacity: enabled ? 1 : 0.5
+                }
+                Toggle {
+                    id: lyricsBox; objectName: "lyrics"
+                    text: qsTr("Synced lyrics")
+                    detail: qsTr("Send title, artist, album and duration to LRCLIB for timed lyrics.")
+                    checked: win.initial.lyrics
                 }
                 Toggle {
                     id: web; objectName: "web"

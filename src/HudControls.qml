@@ -21,6 +21,10 @@ Item {
     height: 74
     onEnabledChanged: if (!enabled) hinted = null
 
+    component Icon: Shape {
+        antialiasing: true
+        preferredRendererType: Shape.CurveRenderer
+    }
     component Key: AbstractButton {
         id: key
         required property string cmd
@@ -58,7 +62,7 @@ Item {
             }
         }
         contentItem: Item {
-            Shape {
+            Icon {
                 anchors.centerIn: parent
                 width: 20; height: 20
                 ShapePath {
@@ -77,18 +81,24 @@ Item {
         anchors.leftMargin: 20
         Key {
             cmd: "prev"; text: qsTr("Previous"); enabled: !!controls.hud.media.prev
-            solid: true; path: "M3 4H5.5V16H3Z M6 10L16 3.5V16.5Z"
+            solid: true
+            path: "M3 5.2Q3 3.8 4.4 3.8Q5.8 3.8 5.8 5.2V14.8Q5.8 16.2 4.4 16.2Q3 16.2 3 14.8Z "
+                + "M7.4 11.2Q5.5 10 7.4 8.8L15 4Q17 2.8 17 5.2V14.8Q17 17.2 15 16Z"
         }
         Key {
             cmd: "play"; enabled: !!controls.hud.media.play
             text: controls.hud.media.playing ? qsTr("Pause") : qsTr("Play")
             solid: true
-            path: controls.hud.media.playing ? "M4.5 3.5H8.5V16.5H4.5Z M11.5 3.5H15.5V16.5H11.5Z"
-                                            : "M5.5 2.5L17.5 10L5.5 17.5Z"
+            path: controls.hud.media.playing
+                ? "M4.5 5Q4.5 3.5 6 3.5H7Q8.5 3.5 8.5 5V15Q8.5 16.5 7 16.5H6Q4.5 16.5 4.5 15Z "
+                  + "M11.5 5Q11.5 3.5 13 3.5H14Q15.5 3.5 15.5 5V15Q15.5 16.5 14 16.5H13Q11.5 16.5 11.5 15Z"
+                : "M5.5 4.9Q5.5 2.1 7.9 3.5L16.3 8.5Q18.8 10 16.3 11.5L7.9 16.5Q5.5 17.9 5.5 15.1Z"
         }
         Key {
             cmd: "next"; text: qsTr("Next"); enabled: !!controls.hud.media.next
-            solid: true; path: "M14.5 4H17V16H14.5Z M14 10L4 3.5V16.5Z"
+            solid: true
+            path: "M17 5.2Q17 3.8 15.6 3.8Q14.2 3.8 14.2 5.2V14.8Q14.2 16.2 15.6 16.2Q17 16.2 17 14.8Z "
+                + "M12.6 11.2Q14.5 10 12.6 8.8L5 4Q3 2.8 3 5.2V14.8Q3 17.2 5 16Z"
         }
     }
     Rectangle {
@@ -188,7 +198,7 @@ Item {
     component Stamp: Text {
         width: 47; height: 21
         horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-        font { family: "Noto Sans"; pixelSize: 11; weight: Font.Medium }
+        font { family: controls.hud.face; pixelSize: 11; weight: Font.Medium }
         fontSizeMode: Text.HorizontalFit
         minimumPixelSize: 8
         color: controls.hud.ink; opacity: 0.84
@@ -213,7 +223,7 @@ Item {
         enabled: controls.volumeAvailable
         current: controls.volumeAvailable ? controls.hud.media.volume : 0
     }
-    Shape {
+    Icon {
         anchors.left: parent.left; anchors.leftMargin: 23; y: 57
         width: 16; height: 16; opacity: controls.volumeAvailable ? 0.88 : 0.4
         ShapePath {

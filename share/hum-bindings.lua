@@ -1,4 +1,4 @@
--- HuM begin
+-- HUM begin
 do
   local home = os.getenv("HOME")
   local config = os.getenv("XDG_CONFIG_HOME") or (home .. "/.config")
@@ -24,7 +24,7 @@ do
     local register = combo == "SUPER+SHIFT+M" and o.rebind or o.bind
     register((combo:gsub("%+", " + ")), title, home .. "/.local/bin/hum " .. action)
   end
-  bind(expand, "HuM: rozwiń / zwiń", "expand")
-  bind(toggle, "HuM: pokaż / ukryj", "toggle")
+  bind(expand, "HUM: rozwiń / zwiń", "expand")
+  bind(toggle, "HUM: pokaż / ukryj", "toggle")
 end
--- HuM end
+-- HUM end
