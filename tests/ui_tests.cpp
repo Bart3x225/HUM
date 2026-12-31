@@ -283,14 +283,18 @@ private slots:
         QVERIFY(as.first()->opacity() > 0 && as.first()->opacity() < 1);
         QVERIFY(xs.first()->opacity() > 0 && xs.first()->opacity() < 1);
         const auto mid = bs.first()->x();
+        QElapsedTimer transition;
+        transition.start();
         change("BB", "Tide");
         QCOMPARE(letters(track, "B").size(), 2);
         QCOMPARE(letters(track, "B").first()->x(), mid);
         QTRY_VERIFY_WITH_TIMEOUT(letters(track, "B").isEmpty(), 700);
+        QVERIFY2(transition.elapsed() >= 400, "Letter transition ended too early");
         QCOMPARE(track->property("text").toString(), "BB");
         QVERIFY(track->isVisible() && artist->isVisible());
         if (!qEnvironmentVariableIsEmpty("HUM_UI_SHOTS")) {
             change("Night Crossing", "Low Tide");
+            QTRY_VERIFY_WITH_TIMEOUT(track->isVisible(), 700);
             ui.capture("before-morph");
             change("Bright Skies", "Rising Tide");
             for (int i = 1; i <= 5; ++i) {

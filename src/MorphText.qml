@@ -40,7 +40,7 @@ Item {
     }
     PauseAnimation {
         id: settle
-        duration: 320
+        duration: 450
         onFinished: line.reset()
     }
 
@@ -121,7 +121,7 @@ Item {
             }
             Behavior on opacity {
                 id: fade
-                NumberAnimation { duration: fade.targetValue ? 220 : 150; easing.type: Easing.InOutSine }
+                NumberAnimation { duration: fade.targetValue ? 310 : 210; easing.type: Easing.InOutSine }
             }
         }
     }
