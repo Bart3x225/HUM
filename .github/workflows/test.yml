@@ -21,11 +21,14 @@ jobs:
       - name: Install git for the checkout
         run: pacman -Syu --noconfirm --needed git
 
-      - uses: actions/checkout@v4
+      # HUM uses SHA-256 Git objects; checkout v4 initializes a SHA-1 repository.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install HUM dependencies
         run: >-
-          pacman -S --noconfirm --needed base-devel cmake dbus glib2 python
+          pacman -S --noconfirm --needed base-devel cmake dbus glib2 python lua
           qt6-base qt6-declarative qt6-wayland qt6-svg qt6-imageformats
           layer-shell-qt kstatusnotifieritem libxcb wayland fftw libpulse wireplumber noto-fonts
 
