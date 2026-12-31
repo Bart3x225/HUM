@@ -26,7 +26,10 @@ inline QVariantMap choose(const QMap<QString, QVariantMap> &players, const QStri
     int best = -1;
     for (auto i = players.cbegin(); i != players.cend(); ++i) {
         const auto status = i.value().value("PlaybackStatus").toString();
-        const int score = (status == "Playing" ? 4 : status == "Paused" ? 2 : 0) + (i.key() == current);
+        // A phone mirrored by KDE Connect has no local sound, so it only leads
+        // when nothing on this computer is in the same state.
+        const bool local = !i.key().startsWith("org.mpris.MediaPlayer2.kdeconnect.");
+        const int score = (status == "Playing" ? 8 : status == "Paused" ? 4 : 0) + 2 * local + (i.key() == current);
         if (score > best) {
             best = score;
             id = i.key();

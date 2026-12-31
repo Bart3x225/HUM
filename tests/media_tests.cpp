@@ -517,6 +517,21 @@ private slots:
         QCOMPARE(net.replies.size(), 2);
     }
 
+    void localPlayerBeatsPhone()
+    {
+        // KDE Connect mirrors a phone: it plays, but there is no local sound to show.
+        const QString phone = "org.mpris.MediaPlayer2.kdeconnect.mpris_1", local = "org.mpris.MediaPlayer2.spotify";
+        QMap<QString, QVariantMap> p {{phone, {{"PlaybackStatus", "Playing"}}}, {local, {{"PlaybackStatus", "Playing"}}}};
+        QCOMPARE(choose(p, "").value("id").toString(), local);
+        QCOMPARE(choose(p, phone).value("id").toString(), local);
+        p[local]["PlaybackStatus"] = "Paused";
+        QCOMPARE(choose(p, local).value("id").toString(), phone);
+        p[phone]["PlaybackStatus"] = "Paused";
+        QCOMPARE(choose(p, phone).value("id").toString(), local);
+        p.remove(local);
+        QCOMPARE(choose(p, "").value("id").toString(), phone);
+    }
+
     void compactLyricsTimeline()
     {
         TestPlayer player("Compact");
