@@ -52,7 +52,7 @@ Open `hum settings` to preview changes. The default card is Rounded at 80% opaci
 
 ![Lagoon, Matcha, Peach, Paper, Mono and Dusk](docs/palettes.png)
 
-- **Player font** lists installed Latin fonts, preferring JetBrains Mono or its Nerd Font variant when available. **Bar size** scales the card and its pointer area together (75–160%). Shared letters move between track titles and artist names; disable **Motion** for instant changes.
+- **Player font** lists installed Latin fonts, preferring JetBrains Mono or its Nerd Font variant when available. The **Window size** slider stays right below the preview as you scroll. It scales the card and its pointer area together (75–160%). Shared letters move between track titles and artist names; disable **Motion** for instant changes.
 - **Hide when idle** hides the card after five minutes without MPRIS playback. Set the delay to 1–60 minutes or disable it. Resuming playback restores the compact card, unless you hid it manually.
 - **Synced lyrics** is off by default. When enabled, HUM sends the visible track's title, artist, album and duration to [LRCLIB](https://lrclib.net/docs) over HTTPS. This is separate from artwork permission and needs no Spotify account access. The compact card shows the current line; expand it for the surrounding lines. If no timed match is available, the card keeps its normal layout.
 

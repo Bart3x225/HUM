@@ -657,6 +657,34 @@ private slots:
         QTRY_VERIFY(!strip->isVisible());
     }
 
+    void windowScaleStaysWithPreview()
+    {
+        Scene ui("Settings");
+        QVERIFY(ui.window && QTest::qWaitForWindowExposed(ui.window));
+        auto *slider = ui.item("sizeSlider");
+        auto *preview = ui.item("preview");
+        auto *scroll = ui.item("settingsScroll");
+        QVERIFY(slider && preview && scroll);
+        ui.language("pl");
+        ui.window->resize(ui.window->minimumSize());
+        auto pinned = [&] {
+            auto box = slider->mapRectToScene(slider->boundingRect());
+            return box.top() >= preview->mapRectToScene(preview->boundingRect()).bottom()
+                && box.bottom() <= scroll->mapToScene({}).y();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(pinned(), 500);
+        ui.item("web")->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY_WITH_TIMEOUT(ui.item("web")->mapToItem(scroll, QPointF()).y() < scroll->height(), 600);
+        QVERIFY(pinned());
+        slider->setProperty("value", 140);
+        const auto scale = preview->scale();
+        slider->setProperty("value", 160);
+        QTRY_VERIFY_WITH_TIMEOUT(preview->scale() > scale, 500);
+        ui.capture("window-size-small");
+        ui.click("apply");
+        QCOMPARE(ui.prefs.cfg["scale"].toInt(), 160);
+    }
+
     void personalization()
     {
         Scene ui("Settings");

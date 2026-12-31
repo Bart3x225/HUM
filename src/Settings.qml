@@ -196,6 +196,7 @@ ApplicationWindow {
         id: adjust
         required property string label
         required property string unit
+        property bool prominent: false
         property alias controlName: slider.objectName
         property alias from: slider.from
         property alias to: slider.to
@@ -204,9 +205,10 @@ ApplicationWindow {
         spacing: 10
         Caption {
             text: adjust.label
-            Layout.preferredWidth: 90
+            Layout.preferredWidth: adjust.prominent ? implicitWidth : 90
             color: win.ink
-            font.pixelSize: 13
+            font.pixelSize: adjust.prominent ? 14 : 13
+            font.weight: adjust.prominent ? Font.DemiBold : Font.Medium
         }
         Slider {
             id: slider
@@ -217,10 +219,20 @@ ApplicationWindow {
             snapMode: Slider.SnapAlways
             Accessible.name: adjust.label
         }
-        Caption {
-            Layout.preferredWidth: 50
-            text: Math.round(adjust.value).toLocaleString(Qt.locale(translator.language), "f", 0) + adjust.unit
-            horizontalAlignment: Text.AlignRight
+        Rectangle {
+            implicitWidth: adjust.prominent ? 60 : 50
+            implicitHeight: 28
+            radius: 14
+            color: adjust.prominent ? Qt.alpha(theme.accent, 0.16) : "transparent"
+            Caption {
+                anchors.fill: parent
+                text: Math.round(adjust.value).toLocaleString(Qt.locale(translator.language), "f", 0) + adjust.unit
+                horizontalAlignment: adjust.prominent ? Text.AlignHCenter : Text.AlignRight
+                verticalAlignment: Text.AlignVCenter
+                font.pixelSize: adjust.prominent ? 13 : 12
+                font.weight: adjust.prominent ? Font.DemiBold : Font.Medium
+                color: adjust.prominent ? win.ink : win.secondary
+            }
         }
     }
     component Toggle: AbstractButton {
@@ -327,7 +339,7 @@ ApplicationWindow {
         }
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: win.height < 550 ? 84 : 100
+            implicitHeight: win.height < 550 ? 84 : 120
             color: Qt.alpha(win.ink, theme.light ? 0.09 : 0.07)
             radius: Math.max(12, theme.radius)
             antialiasing: true
@@ -335,12 +347,22 @@ ApplicationWindow {
                 objectName: "preview"
                 anchors.centerIn: parent
                 cfg: win.draft
-                scale: Math.min(win.draft.scale / 100, (parent.width - 22) / 320, (parent.height - 16) / 64)
+                // Fit the maximum size once so every slider step changes the preview.
+                scale: win.draft.scale / 100 * Math.min(1, (parent.width - 22) / (width * sizeSlider.to / 100),
+                                                       (parent.height - 16) / (height * sizeSlider.to / 100))
                 media: ({title: "Midnight Sun", artist: "Soft Focus"})
                 art: ({tint: "#8661c9"})
                 frame: ({bars: [0.2, 0.4, 0.7, 0.45, 0.9, 0.6, 0.38, 0.54, 0.72, 0.45, 0.26, 0.12]})
             }
         }
+        Adjust {
+            id: sizeSlider
+            Layout.topMargin: 8
+            prominent: true
+            controlName: "sizeSlider"; label: qsTr("Window size"); unit: "%"
+            from: 75; to: 160; value: win.initial.scale
+        }
+        Line { Layout.topMargin: 6 }
         ScrollView {
             id: scroll
             objectName: "settingsScroll"
@@ -418,11 +440,6 @@ ApplicationWindow {
                     Accessible.name: fontLabel.text
                     labels: prefs.fonts
                     currentIndex: labels.indexOf(win.initial.fontFamily)
-                }
-                Adjust {
-                    id: sizeSlider
-                    controlName: "sizeSlider"; label: qsTr("Bar size"); unit: "%"
-                    from: 75; to: 160; value: win.initial.scale
                 }
                 Line { Layout.topMargin: 5; Layout.bottomMargin: 4 }
                 Adjust {
