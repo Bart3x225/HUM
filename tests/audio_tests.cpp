@@ -264,6 +264,49 @@ printf '%s' '[{"index":8,"properties":{"application.name":"Spotify","application
         QCOMPARE(pids("parec").size(), 2);
     }
 
+    void browserAudioProcess()
+    {
+        // Chromium browsers own MPRIS in the main process and play from a child.
+        fake("browser", "( /usr/bin/sleep 8; : ) &\necho $! > \"$0.child\"\n"
+                        "/usr/bin/sleep 8 &\necho $! > \"$0.other\"\nwait");
+        QProcess browser;
+        browser.start(tools.filePath("browser"), QStringList());
+        QVERIFY(browser.waitForStarted());
+        auto pid = [&](const QString &name) {
+            QFile f(tools.filePath("browser." + name));
+            return f.open(QIODevice::ReadOnly) ? f.readAll().trimmed() : QByteArray();
+        };
+        QTRY_VERIFY(!pid("child").isEmpty() && !pid("other").isEmpty());
+        auto streams = [&](const QByteArray &process) {
+            fake("pactl", "if [[ $1 == subscribe ]]; then read -r line; exit; fi\n"
+                "printf '%s' '[{\"index\":77,\"properties\":{\"application.name\":\"Browser\","
+                "\"application.process.id\":\"" + process + "\"}}]'");
+        };
+        auto m = player();
+        m["id"] = "org.mpris.MediaPlayer2.browser.instance1";
+        m["desktop"] = "browser";
+        m["pid"] = browser.processId();
+        {
+            // A different program started by the browser, such as a game, is not it.
+            streams(pid("other"));
+            Backend b;
+            b.put("media", m);
+            Audio audio(b);
+            b.command("toggle");
+            QTRY_VERIFY_WITH_TIMEOUT(pids("pactl").size() >= 2, 800);
+            QTest::qWait(150);
+            QVERIFY(pids("parec").isEmpty());
+        }
+        streams(pid("child"));
+        Backend b;
+        b.put("media", m);
+        Audio audio(b);
+        b.command("toggle");
+        QTRY_VERIFY_WITH_TIMEOUT(!b.data["frame"].toMap().isEmpty(), 1000);
+        browser.kill();
+        browser.waitForFinished();
+    }
+
     void visibleOnly()
     {
         Backend b;

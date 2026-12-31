@@ -119,11 +119,13 @@ Start-Sleep 10
 [void](Shot "settings")
 # What HUM starts when you click Update, while both of its windows are open.
 $old = @(Get-Process hum).Id
-$p = Start-Process $Setup -ArgumentList "/S /UPDATE /D=$(Split-Path $hum)" -PassThru -Wait
+$p = Start-Process $Setup -ArgumentList "/S /UPDATE /D=$(Split-Path $hum)" -PassThru
+# Not -Wait: that also waits for the HUM which the installer starts.
+[void]$p.Handle; [void]$p.WaitForExit(60000)
 for ($i = 0; $i -lt 30 -and (Count) -lt 1; $i++) { Start-Sleep -Milliseconds 500 }
 Start-Sleep 4
 $new = @(Get-Process hum -ErrorAction SilentlyContinue)
-Check ($p.ExitCode -eq 0 -and $new.Count -eq 1 -and $old -notcontains $new[0].Id) "an update replaces HUM and starts it again"
+Check ($p.HasExited -and $p.ExitCode -eq 0 -and $new.Count -eq 1 -and $old -notcontains $new[0].Id) "an update replaces HUM and starts it again"
 $card = if ($new.Count) { [Win]::Card($new[0].Id) } else { [IntPtr]::Zero }
 $after = New-Object Win+Rect; [void][Win]::GetWindowRect($card, [ref]$after)
 Check ($card -ne [IntPtr]::Zero -and $after.L -eq $to.L -and $after.T -eq $to.T) "the card is back where it was"

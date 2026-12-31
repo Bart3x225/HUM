@@ -1,9 +1,39 @@
 #include "audio.h"
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 
 namespace {
+// Command name and parent of a process.
+QPair<QByteArray, qint64> process(qint64 pid)
+{
+    QFile file(QString("/proc/%1/stat").arg(pid));
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    const auto stat = file.readAll(); // "pid (name) state parent ...", and the name may hold anything.
+    const auto open = stat.indexOf('('), close = stat.lastIndexOf(')');
+    if (open < 0 || close < open)
+        return {};
+    return {stat.mid(open + 1, close - open - 1), stat.mid(close + 2).split(' ').value(1).toLongLong()};
+}
+
+// Browsers play from a child of the process that owns MPRIS. The names must
+// match too: a game started from the browser is also its child.
+bool childOf(qint64 pid, qint64 player)
+{
+    const auto name = process(player).first;
+    for (int depth = 0; depth < 8 && pid > 1 && !name.isEmpty(); ++depth) {
+        const auto [own, parent] = process(pid);
+        if (own != name)
+            return false;
+        if (parent == player)
+            return true;
+        pid = parent;
+    }
+    return false;
+}
+
 // Pulse clients may have no process id (notably Spotify on PipeWire).
 // Prefer a unique PID; otherwise require an exact app identity, never a substring.
 qint64 matchStream(const QJsonArray &inputs, const QStringList &source)
@@ -11,7 +41,7 @@ qint64 matchStream(const QJsonArray &inputs, const QStringList &source)
     const auto pid = source.value(2);
     QStringList names {source.value(0).section('.', 3, 3), source.value(1)};
     names.removeAll(QString());
-    QList<qint64> byPid, byName;
+    QList<qint64> byPid, byChild, byName;
     for (const auto &item : inputs) {
         const auto obj = item.toObject();
         const auto index = obj["index"].toInteger(-1);
@@ -24,6 +54,7 @@ qint64 matchStream(const QJsonArray &inputs, const QStringList &source)
         const auto clientPid = props["application.process.id"].toVariant().toString();
         if (pid.toLongLong() > 0 && clientPid.toLongLong() > 0) {
             if (pid == clientPid) byPid << index;
+            else if (childOf(clientPid.toLongLong(), pid.toLongLong())) byChild << index;
             continue; // An explicit conflict is stronger evidence than a matching name.
         }
         for (auto key : {"application.name", "node.name", "application.process.binary", "application.id"}) {
@@ -33,7 +64,7 @@ qint64 matchStream(const QJsonArray &inputs, const QStringList &source)
             }
         }
     }
-    const auto &matches = byPid.isEmpty() ? byName : byPid;
+    const auto &matches = !byPid.isEmpty() ? byPid : !byChild.isEmpty() ? byChild : byName;
     return matches.size() == 1 ? matches.first() : -1;
 }
 }
