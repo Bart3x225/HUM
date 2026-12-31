@@ -4,7 +4,7 @@
 
 ![HUM expanded with sample artwork, playback controls, a timeline and a volume slider](docs/hum.png)
 
-HUM is a music overlay for Linux. The compact card shows the current track, album art and a 12-band spectrum. Expand it to pause, skip, seek or change the player's volume without leaving your current app.
+HUM is a music overlay for Linux and Windows. The compact card shows the current track, album art and a 12-band spectrum. Expand it to pause, skip, seek or change the player's volume without leaving your current app.
 
 **For games:** turn **Expand on hover** off (it is on by default). The compact card lets clicks pass through and does not request keyboard focus. Click **Safe mode** to collapse the panel and temporarily block hover. To turn it off, press `Super+Shift+M` and click the same button (now a shield), or uncheck **Safe mode** in the tray menu. This restores your saved hover preference. `hum safe` always enables safe mode, even when called twice.
 
@@ -27,6 +27,25 @@ The first command installs dependencies. `bin/test` builds HUM and runs the test
 - **Display:** Wayland with the layer-shell protocol, or X11 with the Shape extension. Games that bypass the compositor may hide the overlay.
 - **Audio:** HUM uses `pactl` and `parec --monitor-stream` to visualize only the active MPRIS player. It matches one playback stream by process ID or application identity. If none or several match, the spectrum and pulse stop. It never falls back to the system mix or microphone. Browser tabs sharing one stream cannot be separated. Use PulseAudio or PipeWire with `pipewire-pulse`. System volume commands use `wpctl`.
 - **Playback:** track details and controls come from MPRIS. Seeking and player volume are available only when the player supports them.
+
+## Windows 10 and 11
+
+Download the installer or the portable ZIP from [Releases](https://github.com/Bart3x225/HUM/releases). The installer needs no administrator rights. The ZIP keeps its settings in its own `data` folder. HUM is not code-signed, so SmartScreen may warn you on first launch.
+
+- **Playback:** track details, covers and controls come from Windows' own media controls, which Spotify and most browsers support.
+- **Audio:** the spectrum listens only to the player's process (Windows 10 2004 or later), never to the system mix or microphone.
+- **Shortcuts:** `Ctrl+Alt+M` expands or collapses the card, `Ctrl+Alt+Shift+M` shows or hides it. Change them in **Settings**.
+- **Games:** use borderless or windowed mode. Exclusive fullscreen hides the card. HUM does not inject anything into games, but no overlay can promise how every anti-cheat reacts.
+- **Colors:** the Windows palette replaces Omarchy and follows your accent color and light or dark mode.
+
+To build it on Linux with `mingw-w64-gcc`, `ninja`, `wine` and Qt installed:
+
+```bash
+bin/windows-sysroot
+cmake -S . -B build-windows -G Ninja -DCMAKE_TOOLCHAIN_FILE=bin/windows.cmake
+cmake --build build-windows
+bin/windows-package build-windows ~/.cache/hum-windows/ucrt64
+```
 
 ## Controls and shortcuts
 

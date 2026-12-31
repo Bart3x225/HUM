@@ -4,7 +4,7 @@
 
 ![HUM w trybie rozwiniętym, przykładowe dane z testu UI](docs/hum.png)
 
-HUM to nakładka muzyczna na Linuksa. Zwinięta karta pokazuje tytuł utworu, okładkę i 12 pasm widma. Po rozwinięciu możesz sterować odtwarzaniem, przewijać utwór i zmieniać głośność odtwarzacza.
+HUM to nakładka muzyczna na Linuksa i Windowsa. Zwinięta karta pokazuje tytuł utworu, okładkę i 12 pasm widma. Po rozwinięciu możesz sterować odtwarzaniem, przewijać utwór i zmieniać głośność odtwarzacza.
 
 **Do gier:** wyłącz domyślnie aktywną opcję „Rozwijaj po najechaniu”. Wtedy zwinięta karta przepuszcza kliknięcia i nie przejmuje fokusu klawiatury. Kliknij **Tryb gry**, aby zwinąć panel i tymczasowo zablokować rozwijanie po najechaniu. Aby wyłączyć tryb gry, naciśnij `Super+Shift+M` i kliknij ten sam przycisk (teraz z ikoną tarczy) lub odznacz **Tryb gry** w menu zasobnika. Wróci zapisane ustawienie rozwijania po najechaniu. Polecenie `hum safe` zawsze włącza tryb gry, nawet przy ponownym wywołaniu.
 
@@ -25,6 +25,25 @@ cmake --install build --prefix "$HOME/.local"
 Pierwsze polecenie instaluje zależności. `bin/test` buduje HUM i uruchamia testy. Instalacja dodaje program, wpis w menu i ikonę w `~/.local`. Jeśli `hum` nie jest w `PATH`, użyj `~/.local/bin/hum`.
 
 HUM wymaga Waylanda z protokołem layer-shell albo X11 z rozszerzeniem Shape. Do wizualizacji używa `pactl` i `parec --monitor-stream` z PulseAudio lub PipeWire z `pipewire-pulse`. HUM wybiera pojedynczy strumień aktywnego odtwarzacza MPRIS po identyfikatorze procesu lub nazwie aplikacji. Jeśli nie ma dopasowania albo jest ich kilka, słupki i puls gasną. HUM nie przełącza się na miks systemu ani mikrofon. Nie rozdzieli kart przeglądarki, jeśli używają wspólnego strumienia. Polecenia głośności systemowej korzystają z `wpctl`.
+
+## Windows 10 i 11
+
+Pobierz instalator albo wersję przenośną ZIP z [Releases](https://github.com/Bart3x225/HUM/releases). Instalator nie wymaga uprawnień administratora. ZIP trzyma ustawienia we własnym folderze `data`. HUM nie ma podpisu cyfrowego, więc przy pierwszym uruchomieniu może pojawić się ostrzeżenie SmartScreen.
+
+- **Odtwarzanie:** utwór, okładka i sterowanie pochodzą z systemowych kontrolek multimediów, które obsługuje Spotify i większość przeglądarek.
+- **Dźwięk:** widmo słucha tylko procesu odtwarzacza (Windows 10 2004 lub nowszy), nigdy miksu systemowego ani mikrofonu.
+- **Skróty:** `Ctrl+Alt+M` rozwija lub zwija kartę, `Ctrl+Alt+Shift+M` pokazuje ją lub ukrywa. Zmienisz je w **Ustawieniach**.
+- **Gry:** używaj trybu okna lub okna bez ramek. Wyłączny pełny ekran zasłania kartę. HUM niczego nie wstrzykuje do gier, ale żadna nakładka nie zagwarantuje reakcji każdego anti-cheata.
+- **Kolory:** paleta Windows zastępuje Omarchy i używa koloru akcentu oraz jasnego lub ciemnego trybu.
+
+Budowanie na Linuksie wymaga `mingw-w64-gcc`, `ninja`, `wine` i Qt:
+
+```bash
+bin/windows-sysroot
+cmake -S . -B build-windows -G Ninja -DCMAKE_TOOLCHAIN_FILE=bin/windows.cmake
+cmake --build build-windows
+bin/windows-package build-windows ~/.cache/hum-windows/ucrt64
+```
 
 ## Sterowanie i skróty
 
