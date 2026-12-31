@@ -48,6 +48,7 @@ Check ($p.ExitCode -eq 0 -and (Test-Path $hum)) "silent install"
 $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot" # Only what the package brought along.
 [void][Win]::SetCursorPos(5, 600)
 $before = [Win]::GetForegroundWindow()
+$empty = Shot "before"
 $main = Start-Process $hum -ArgumentList "start" -PassThru
 Start-Sleep 8
 Check (-not $main.HasExited) "hum is running"
@@ -57,10 +58,11 @@ Check ([Win]::GetForegroundWindow() -eq $before) "the card did not take focus"
 $r = New-Object Win+Rect; [void][Win]::GetWindowRect($card, [ref]$r)
 "card window $($r.L),$($r.T) - $($r.R),$($r.B)"
 $image = Shot "compact"
-$corner = $image.GetPixel($r.L + 3, $r.T + 3); $outside = $image.GetPixel($r.L - 20, $r.T + 3)
-Check ($corner -eq $outside) "transparent around the card ($corner / $outside)"
+# The same pixels before HUM started, so a wallpaper gradient does not matter.
+$corner = $image.GetPixel($r.L + 3, $r.T + 3); $was = $empty.GetPixel($r.L + 3, $r.T + 3)
+Check ($corner -eq $was) "transparent around the card ($corner / $was)"
 $middle = $image.GetPixel($r.L + 200, $r.T + 50)
-Check ($middle -ne $outside -and ($middle.R + $middle.G + $middle.B) -gt 0) "the card is painted ($middle)"
+Check ($middle -ne $empty.GetPixel($r.L + 200, $r.T + 50) -and ($middle.R + $middle.G + $middle.B) -gt 0) "the card is painted ($middle)"
 
 $x = $r.L + 200; $y = $r.T + 60
 $at = New-Object Win+Point; $at.X = $x; $at.Y = $y

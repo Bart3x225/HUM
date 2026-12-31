@@ -7,6 +7,7 @@
 #include <QBuffer>
 #include <QCryptographicHash>
 #include <QDateTime>
+#include <QDeadlineTimer>
 #include <QMutex>
 #include <atomic>
 #include <thread>
@@ -73,6 +74,7 @@ struct WinPlayers::Worker {
         QVariantMap metadata;
         QByteArray cover;
         int coverRetries = 0;
+        QDeadlineTimer coverAt; // When to look again for a cover that was not there.
     };
 
     WinPlayers &owner;
@@ -134,9 +136,13 @@ struct WinPlayers::Worker {
         if (!artist.isEmpty())
             metadata["xesam:artist"] = QStringList {artist};
         if (metadata != k.metadata)
-            k.coverRetries = 3;
+            k.coverRetries = 6;
+        else if (k.coverRetries > 0)
+            --k.coverRetries;
         k.metadata = metadata;
         k.cover.clear();
+        // Windows may announce a song before its cover is ready, without a later event.
+        k.coverAt.setRemainingTime(700);
         const auto thumbnail = media.Thumbnail();
         if (!thumbnail)
             return;
@@ -149,12 +155,7 @@ struct WinPlayers::Worker {
             k.cover.resize(size);
             reader.ReadBytes(winrt::array_view<uint8_t>(reinterpret_cast<uint8_t *>(k.cover.data()), size));
         } catch (const winrt::hresult_error &) {
-            // Often still being written. Another event usually follows, but not always.
-            k.cover.clear();
-            if (k.coverRetries > 0) {
-                --k.coverRetries;
-                *k.stale = true;
-            }
+            k.cover.clear(); // Often still being written.
             return;
         }
         const auto image = QImage::fromData(k.cover);
@@ -172,7 +173,7 @@ struct WinPlayers::Worker {
         Volumes volumes;
         for (auto i = known.begin(); i != known.end(); ++i) {
             try {
-                if (*i->stale) {
+                if (*i->stale || (i->cover.isEmpty() && i->coverRetries > 0 && i->coverAt.hasExpired())) {
                     try {
                         describe(*i);
                     } catch (const winrt::hresult_error &) {

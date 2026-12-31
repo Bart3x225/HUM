@@ -38,7 +38,7 @@ jobs:
         # The media session test talks to a system service, so prove it is repeatable.
         run: |
           ctest --test-dir build-windows --output-on-failure
-          ctest --test-dir build-windows -R windows_tests --repeat until-fail:6
+          ctest --test-dir build-windows -R windows_tests --repeat until-fail:15
 
       - name: Show the results
         if: success() || failure()
