@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "focus.h"
 #include "layout.h"
 #include "surface.h"
 #include "theme.h"
@@ -9,6 +10,8 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -24,7 +27,7 @@ private slots:
         Backend b;
         Surface surf(w, b, d.filePath("position.ini"));
         QVERIFY(!w.isVisible());
-        QCOMPARE(w.size(), QSize(352, 176));
+        QCOMPARE(w.size(), QSize(400, 224));
         int maps = 0;
         connect(&w, &QWindow::visibleChanged, this, [&](bool visible) {
             if (!visible)
@@ -40,7 +43,7 @@ private slots:
         b.command("expand");
         QVERIFY(w.flags().testFlag(Qt::WindowDoesNotAcceptFocus));
         QVERIFY(!w.flags().testFlag(Qt::WindowTransparentForInput));
-        QCOMPARE(surf.region, QRect(16, 16, 320, 144));
+        QCOMPARE(surf.region, QRect(40, 40, 320, 144));
         b.command("safe");
         QVERIFY(w.isVisible());
         QVERIFY(w.flags().testFlag(Qt::WindowTransparentForInput));
@@ -60,7 +63,7 @@ private slots:
         b.command("expand");
         Surface surf(w, b, d.filePath("position.ini"));
         QVERIFY(w.isVisible());
-        QCOMPARE(surf.region, QRect(16, 16, 320, 144));
+        QCOMPARE(surf.region, QRect(40, 40, 320, 144));
         b.command("toggle");
         QVERIFY(surf.region.isEmpty());
         QVERIFY(w.flags().testFlag(Qt::WindowTransparentForInput));
@@ -68,7 +71,7 @@ private slots:
         b.command("expand");
         QTest::qWait(190);
         QVERIFY(w.isVisible());
-        QCOMPARE(surf.region, QRect(16, 16, 320, 144));
+        QCOMPARE(surf.region, QRect(40, 40, 320, 144));
         b.command("toggle");
         for (int i = 0; i < 10; ++i) {
             b.put("frame", QVariantMap{{"pulse", i}});
@@ -98,7 +101,7 @@ private slots:
             insideHide = false;
         });
         b.command("toggle");
-        QTRY_COMPARE_WITH_TIMEOUT(surf.region, QRect(16, 16, 320, 144), 1000);
+        QTRY_COMPARE_WITH_TIMEOUT(surf.region, QRect(40, 40, 320, 144), 1000);
         QTRY_VERIFY_WITH_TIMEOUT(w.isExposed(), 1000);
         b.command("safe");
         QVERIFY(surf.region.isEmpty());
@@ -110,7 +113,7 @@ private slots:
         QVERIFY(d.isValid());
         const auto path = d.filePath("position.ini");
         auto *screen = qGuiApp->primaryScreen();
-        const auto origin = screen->geometry().topLeft();
+        const auto origin = screen->geometry().topLeft() - QPoint(24, 24);
         {
             QQuickWindow w;
             Backend b;
@@ -144,7 +147,7 @@ private slots:
         QQuickWindow w;
         Backend b;
         Surface surf(w, b, d.filePath("position.ini"));
-        const auto bottom = w.screen()->geometry().bottom() + 1 - 176;
+        const auto bottom = w.screen()->geometry().bottom() + 1 - 176 - 24;
         b.put("hover", true);
         b.command("toggle");
         b.command("enter");
@@ -153,7 +156,7 @@ private slots:
         QCOMPARE(b.data.value("offset").toInt(), 80);
         b.moveBy(-2, 0, true);
         b.command("leave");
-        QCOMPARE(surf.region, QRect(16, 96, 320, 64));
+        QCOMPARE(surf.region, QRect(40, 120, 320, 64));
         b.command("expand");
         b.moveBy(0, -5, false);
         QCOMPARE(w.y(), bottom - 5);
@@ -171,40 +174,41 @@ private slots:
         QVariantMap cfg {{"scale", 125}, {"lyrics", true}};
         b.put("cfg", cfg);
         Surface surf(w, b, d.filePath("position.ini"));
-        QCOMPARE(w.size(), QSize(440, 220));
+        QCOMPARE(w.size(), QSize(500, 360));
         b.command("expand");
         b.moveBy(10000, 10000, true);
-        const auto corner = w.screen()->geometry().bottomRight() + QPoint(1, 1);
-        QCOMPARE(w.position(), corner - QPoint(440, 220));
-        QCOMPARE(surf.region, QRect(20, 20, 400, 180));
+        const auto corner = w.screen()->geometry().bottomRight() + QPoint(1, 1) + QPoint(30, 30);
+        QCOMPARE(w.position(), corner - QPoint(500, 360));
+        QCOMPARE(surf.region, QRect(50, 50, 400, 180));
         b.command("expand");
         b.put("hover", true);
+        // A line that comes and goes only changes the card, never the window.
+        const auto still = w.geometry();
         b.put("lyrics", QVariantMap{{"index", -1}});
-        QCOMPARE(surf.region, QRect(20, 120, 400, 80));
+        QCOMPARE(surf.region, QRect(50, 200, 400, 80));
         b.put("lyrics", QVariantMap{{"index", 0}});
-        QCOMPARE(w.position(), corner - QPoint(440, 300));
-        QCOMPARE(w.size(), QSize(440, 300));
-        QCOMPARE(surf.region, QRect(20, 170, 400, 110));
+        QCOMPARE(w.geometry(), still);
+        QCOMPARE(surf.region, QRect(50, 200, 400, 110));
         b.command("enter");
-        QCOMPARE(surf.region, QRect(20, 20, 400, 260));
+        QCOMPARE(surf.region, QRect(50, 50, 400, 260));
         cfg["scale"] = 160;
         b.put("cfg", cfg);
-        QCOMPARE(w.size(), QSize(563, 384));
-        QCOMPARE(w.position(), corner - QPoint(563, 384));
-        QCOMPARE(surf.region, QRect(26, 26, 512, 332));
+        QCOMPARE(w.size(), QSize(640, 461));
+        QCOMPARE(surf.region, QRect(64, 64, 512, 333));
         cfg["scale"] = 125;
         cfg["lyrics"] = false;
         b.put("cfg", cfg);
         b.command("leave");
-        QCOMPARE(w.position(), corner - QPoint(440, 220));
-        QCOMPARE(surf.region, QRect(20, 120, 400, 80));
+        QCOMPARE(w.size(), QSize(500, 280));
+        QCOMPARE(w.position(), corner - QPoint(500, 280));
+        QCOMPARE(surf.region, QRect(50, 120, 400, 80));
         b.command("safe");
         b.put("cfg", QVariantMap{{"scale", 75}, {"lyrics", true}});
-        QCOMPARE(w.size(), QSize(264, 180));
+        QCOMPARE(w.size(), QSize(300, 216));
         QVERIFY(surf.region.isEmpty());
         QVERIFY(w.flags().testFlag(Qt::WindowTransparentForInput));
         b.put("lyrics", QVariantMap{});
-        QCOMPARE(w.size(), QSize(264, 132));
+        QCOMPARE(w.size(), QSize(300, 216));
     }
 
     void scaledCardAndDrag()
@@ -222,7 +226,7 @@ private slots:
         engine.load(QUrl("qrc:/Main.qml"));
         auto *w = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
         QVERIFY(w);
-        QCOMPARE(w->size(), QSize(440, 300));
+        QCOMPARE(w->size(), QSize(500, 360));
         Surface surf(*w, b, d.filePath("position.ini"));
         auto *card = w->findChild<QQuickItem *>("card");
         auto *controls = w->findChild<QQuickItem *>("controls");
@@ -237,7 +241,7 @@ private slots:
         QTRY_COMPARE(card->scale(), 1.0);
         auto bounds = [&] { return card->mapRectToScene(card->boundingRect()); };
         QCOMPARE(bounds(), QRectF(surf.region));
-        QCOMPARE(bounds().y(), 170.0);
+        QCOMPARE(bounds().y(), 200.0);
         b.command("expand");
         QCOMPARE(controls->y(), 127.0);
         for (int i = 0; i < 60 && !controls->isVisible(); ++i) {
@@ -249,16 +253,16 @@ private slots:
         QCOMPARE(bounds(), QRectF(surf.region));
         QTRY_VERIFY(controls->isEnabled());
         QSignalSpy moved(&b, &Backend::moved);
-        QTest::mousePress(w, Qt::LeftButton, {}, {380, 110}); // lyric row, not header
-        QTest::mouseRelease(w, Qt::LeftButton, {}, {380, 110});
+        QTest::mousePress(w, Qt::LeftButton, {}, {410, 140}); // lyric row, not header
+        QTest::mouseRelease(w, Qt::LeftButton, {}, {410, 140});
         QVERIFY(moved.isEmpty());
         b.put("frame", QVariantMap{{"pulse", 1.0}});
         QTRY_VERIFY(card->scale() > 1.045);
         const auto start = w->position();
-        QTest::mousePress(w, Qt::LeftButton, {}, {380, 85});
-        QTest::mouseMove(w, {396, 73});
+        QTest::mousePress(w, Qt::LeftButton, {}, {410, 115});
+        QTest::mouseMove(w, {426, 103});
         // The window followed the pointer. Release at the same global point.
-        QTest::mouseRelease(w, Qt::LeftButton, {}, {380, 85});
+        QTest::mouseRelease(w, Qt::LeftButton, {}, {410, 115});
         QVERIFY(moved.size() >= 2);
         QCOMPARE(moved.first().at(0).toInt(), 16);
         QCOMPARE(moved.first().at(1).toInt(), -12);
@@ -271,11 +275,139 @@ private slots:
         QCOMPARE(card->window(), &preview);
         QCOMPARE(bounds(), QRectF(surf.region));
         b.put("lyrics", QVariantMap{});
+        // The row closes gradually instead of vanishing with its text.
+        auto *strip = w->findChild<QQuickItem *>("lyricsStrip");
+        QVERIFY(strip && strip->isVisible());
+        QTRY_VERIFY(card->height() < 200 && card->height() > 150);
+        QVERIFY(strip->isVisible() && strip->opacity() < 1 && strip->opacity() > 0);
+        QTRY_COMPARE(card->height(), 144.0);
+        QVERIFY(!strip->isVisible());
         QCOMPARE(controls->y(), 63.0);
-        QCOMPARE(card->height(), 144.0);
         QCOMPARE(bounds(), QRectF(surf.region));
         content->setParentItem(parent);
         QCOMPARE(card->window(), w);
+    }
+
+    void followsAppsAcrossScreens()
+    {
+        QTemporaryDir d;
+        const auto path = d.filePath("position.ini");
+        const auto a = qGuiApp->screens().first()->geometry().topLeft() - QPoint(24, 24);
+        const auto second = qGuiApp->screens().last()->geometry().topLeft() - QPoint(24, 24);
+        auto focus = [](const char *app, const char *screen) {
+            return QVariantMap {{"app", app}, {"screen", screen}};
+        };
+        const QVariantMap cfg {{"follow", true}, {"motion", false}};
+        auto put = [](Backend &b, QPoint at) {
+            b.command("expand");
+            b.moveBy(-10000, -10000, false);
+            b.moveBy(at.x(), at.y(), true);
+            b.command("expand");
+        };
+        {
+            QQuickWindow w;
+            Backend b;
+            b.put("cfg", cfg);
+            Surface surf(w, b, path);
+            b.command("toggle");
+            b.put("focus", focus("game/x", "A"));
+            put(b, {100, 50});
+            QCOMPARE(w.position(), a + QPoint(100, 50));
+            b.put("focus", focus("discord", "B"));
+            QCOMPARE(w.screen()->name(), "B");
+            put(b, {30, 300});
+            QCOMPARE(w.position(), second + QPoint(30, 300));
+            // Unknown app: that monitor's last spot. Known app: its own spot.
+            b.put("focus", focus("browser", "A"));
+            QCOMPARE(w.position(), a + QPoint(100, 50));
+            put(b, {400, 400});
+            b.put("focus", focus("game/x", "A"));
+            QCOMPARE(w.position(), a + QPoint(100, 50));
+            b.put("focus", focus("", "A"));
+            QCOMPARE(w.position(), a + QPoint(100, 50));
+            // The usual spot travels with an app opened on the other monitor.
+            b.put("focus", focus("discord", "A"));
+            QCOMPARE(w.position(), a + QPoint(30, 300));
+            // A card deliberately kept on the other monitor stays there.
+            b.put("focus", focus("mail", "A"));
+            b.command("screen");
+            QCOMPARE(w.screen()->name(), "B");
+            b.put("focus", focus("game/x", "A"));
+            QCOMPARE(w.screen()->name(), "A");
+            b.put("focus", focus("mail", "A"));
+            QCOMPARE(w.screen()->name(), "B");
+            b.put("focus", focus("game/x", "unplugged"));
+            QCOMPARE(w.screen()->name(), "B");
+        }
+        QQuickWindow w;
+        Backend b;
+        b.put("cfg", cfg);
+        Surface surf(w, b, path);
+        b.command("toggle");
+        b.put("focus", focus("discord", "B"));
+        QCOMPARE(w.position(), second + QPoint(30, 300));
+        // Never from under the pointer; catch up when it leaves.
+        b.put("hover", true);
+        b.command("enter");
+        b.put("focus", focus("game/x", "A"));
+        QCOMPARE(w.screen()->name(), "B");
+        b.command("leave");
+        QCOMPARE(w.position(), a + QPoint(100, 50));
+        b.put("cfg", QVariantMap {{"follow", false}});
+        b.put("focus", focus("discord", "B"));
+        QCOMPARE(w.screen()->name(), "A");
+        // With motion the card fades out before it reappears elsewhere.
+        b.put("cfg", QVariantMap {{"follow", true}, {"motion", true}});
+        QVERIFY(b.data["moving"].toBool());
+        QCOMPARE(w.screen()->name(), "A");
+        QTRY_COMPARE(w.screen()->name(), "B");
+        QVERIFY(!b.data["moving"].toBool());
+        QVERIFY(w.isVisible());
+    }
+
+    void readsHyprlandFocus()
+    {
+        QTemporaryDir d;
+        QLocalServer events, requests;
+        QVERIFY(events.listen(d.filePath(".socket2.sock")) && requests.listen(d.filePath(".socket.sock")));
+        QByteArray window = R"({"class":"discord","monitor":1})";
+        int asked = 0;
+        connect(&requests, &QLocalServer::newConnection, this, [&] {
+            auto *s = requests.nextPendingConnection();
+            connect(s, &QLocalSocket::readyRead, s, [&, s] {
+                ++asked;
+                s->write(s->readAll() == "j/monitors"
+                    ? QByteArray(R"([{"id":0,"name":"A","focused":true},{"id":1,"name":"B","focused":false}])") : window);
+                s->disconnectFromServer();
+            });
+        });
+        Backend b;
+        Focus focus(b, d.path());
+        QTest::qWait(120);
+        QVERIFY(!events.hasPendingConnections()); // Off means no connection at all.
+        b.put("cfg", QVariantMap {{"follow", true}});
+        QTRY_VERIFY(events.hasPendingConnections());
+        auto *hypr = events.nextPendingConnection();
+        auto now = [&] { return b.data["focus"].toMap(); };
+        QTRY_COMPARE(now()["app"].toString(), "discord");
+        QCOMPARE(now()["screen"].toString(), "B");
+        window = R"({"class":"","initialClass":"steam_app_1","monitor":0})";
+        const int before = asked;
+        hypr->write("focusedmon>>A,1\nactivewindow>>x,y\nactivewindowv2>>1\n");
+        QTRY_COMPARE(now()["app"].toString(), "steam_app_1");
+        QCOMPARE(asked - before, 2); // The burst became one question.
+        window = R"({"class":"hum","monitor":1})";
+        hypr->write("activewindow>>hum,HUM\n");
+        QTRY_COMPARE(asked - before, 4);
+        QTest::qWait(60);
+        QCOMPARE(now()["app"].toString(), "steam_app_1");
+        window = "{}";
+        hypr->write("activewindow>>,\n");
+        QTRY_COMPARE(now()["app"].toString(), "");
+        QCOMPARE(now()["screen"].toString(), "A");
+        b.put("cfg", QVariantMap {{"follow", false}});
+        QVERIFY(now().isEmpty());
+        QTRY_COMPARE(hypr->state(), QLocalSocket::UnconnectedState);
     }
 
     void screenRoundTrip()
@@ -284,8 +416,8 @@ private slots:
         const auto path = d.filePath("position.ini");
         const auto screens = qGuiApp->screens();
         QCOMPARE(screens.size(), 2);
-        const auto first = screens.first()->geometry().topLeft();
-        const auto second = screens.last()->geometry().topLeft();
+        const auto first = screens.first()->geometry().topLeft() - QPoint(24, 24);
+        const auto second = screens.last()->geometry().topLeft() - QPoint(24, 24);
         {
             QQuickWindow w;
             Backend b;
@@ -329,12 +461,12 @@ private slots:
         QCOMPARE(hit("hidden", true, 0), QRect());
         QCOMPARE(hit("unknown", true, 0), QRect());
         QCOMPARE(hit("hover", false, 0), QRect());
-        QCOMPARE(hit("compact", true, 80), QRect(16, 96, 320, 64));
-        QCOMPARE(hit("pinned", false, 80), QRect(16, 16, 320, 144));
-        QCOMPARE(hit("hover", true, 33), QRect(16, 16, 320, 144));
+        QCOMPARE(hit("compact", true, 80), QRect(40, 120, 320, 64));
+        QCOMPARE(hit("pinned", false, 80), QRect(40, 40, 320, 144));
+        QCOMPARE(hit("hover", true, 33), QRect(40, 40, 320, 144));
         // X Shape scales the original edges only once, including the screen-space offset.
-        QCOMPARE(hit("pinned", false, 0, {160, true}, 1.25), QRect(32, 32, 640, 416));
-        QCOMPARE(hit("compact", true, 135, {113, true}, 1.25), QRect(23, 191, 452, 125));
+        QCOMPARE(hit("pinned", false, 0, {160, true}, 1.25), QRect(80, 80, 640, 416));
+        QCOMPARE(hit("compact", true, 135, {113, true}, 1.25), QRect(56, 225, 452, 125));
         QVERIFY(hit("compact", false, 135, {113, true}, 1.25).isEmpty());
     }
 };

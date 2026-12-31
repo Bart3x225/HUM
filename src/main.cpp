@@ -14,6 +14,7 @@
 #include "art.h"
 #include "audio.h"
 #include "backend.h"
+#include "focus.h"
 #include "players.h"
 #include "lyrics.h"
 #include "prefs.h"
@@ -109,6 +110,9 @@ int main(int argc, char* argv[])
     }
     const QString root = shot ? previewConfig->path() : QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
     Prefs prefs(backend, root + "/hum/config.json", root + "/autostart/hum.desktop");
+    auto speak = [&] { translator.choose(prefs.cfg.value("language").toString()); };
+    QObject::connect(&prefs, &Prefs::updated, &translator, speak);
+    speak();
     if (prefsOnly && !shot && !qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE")) {
         auto *query = new QProcess(&prefs);
         QObject::connect(query, &QProcess::finished, &prefs, [query, &prefs] {
@@ -131,6 +135,7 @@ int main(int argc, char* argv[])
     engine.rootContext()->setContextProperty("backend", &backend);
     std::unique_ptr<Surface> surface;
     std::unique_ptr<Tray> tray;
+    std::unique_ptr<Focus> focus;
     engine.rootContext()->setContextProperty("prefs", &prefs);
     engine.load(QUrl(prefsOnly ? "qrc:/Settings.qml" : "qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
@@ -149,6 +154,7 @@ int main(int argc, char* argv[])
             if (!QDir().mkpath(dir))
                 qWarning() << "HUM: cannot create state directory";
             surface = std::make_unique<Surface>(*w, backend, dir + "/position.ini");
+            focus = std::make_unique<Focus>(backend);
             art = std::make_unique<Art>(backend);
             players = std::make_unique<Players>(backend);
             auto *lyrics = new Lyrics(backend);

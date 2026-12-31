@@ -6,16 +6,22 @@ Item {
     required property HudCard hud
     required property var lines
     required property bool expanded
-    readonly property int cursor: lines.index ?? -1
-    readonly property string activeText: lines.current || ""
+    required property real reveal
+    // Keep the last line on screen until the row has closed.
+    property var shown: ({})
+    onLinesChanged: if ((lines.index ?? -1) >= 0) shown = lines
+    readonly property int cursor: shown.index ?? -1
+    readonly property string activeText: shown.current || ""
     readonly property int step: 19
     readonly property int duration: hud.motion ? 240 : 0
     objectName: "lyricsStrip"
-    visible: !!hud.cfg.lyrics && cursor >= 0
+    visible: !!hud.cfg.lyrics && cursor >= 0 && reveal > 0
+    opacity: reveal
     clip: true
     x: 14; y: 62; width: 292
-    height: Math.max(0, Math.min(expanded ? 60 : 20, hud.height - y - 4))
-    Behavior on height { NumberAnimation { duration: strip.duration; easing.type: Easing.OutCubic } }
+    property real rows: expanded ? 60 : 20
+    height: Math.max(0, Math.min(rows, hud.height - y - 4))
+    Behavior on rows { NumberAnimation { duration: strip.duration; easing.type: Easing.OutCubic } }
 
     // Reuse a row across adjacent timecodes: the next line physically moves
     // to the centre, instead of swapping its text underneath the highlight.
@@ -35,8 +41,8 @@ Item {
             textFormat: Text.PlainText
             maximumLineCount: 1
             elide: Text.ElideRight
-            text: current ? strip.activeText : distance === -1 ? strip.lines.previous || ""
-                : distance === 1 ? strip.lines.next || "" : ""
+            text: current ? strip.activeText : distance === -1 ? strip.shown.previous || ""
+                : distance === 1 ? strip.shown.next || "" : ""
             font { family: strip.hud.face; pixelSize: 13; weight: Font.Medium }
             fontSizeMode: Text.HorizontalFit
             minimumPixelSize: 10

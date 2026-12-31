@@ -44,6 +44,9 @@ Uruchom `hum settings`. Domyślnie karta jest zaokrąglona, ma krycie 80% i kolo
 
 ![Palety Lagoon, Matcha, Peach, Paper, Mono i Dusk](docs/palettes.png)
 
+- **Język** w nagłówku przełącza HUM między polskim, angielskim i duńskim. **Automatyczny** używa języka Omarchy.
+- **Poświata** ma cztery style (Miękka, Neon, Tęcza, Oddech) oraz intensywność, zasięg i reakcję na rytm. **Cząsteczki** to iskry, unoszące się drobinki i fala przy mocnym uderzeniu, które można dowolnie łączyć. Efekty zatrzymują się, gdy muzyka jest wstrzymana.
+- **Podążaj za aktywną aplikacją** (tylko Hyprland, domyślnie wyłączone) przenosi kartę na używany monitor. Przeciągnij kartę, gdy dana aplikacja jest aktywna, aby wybrać dla niej miejsce. HUM wróci tam za każdym razem. Aplikacja bez własnego miejsca używa ostatniego na tym monitorze. Karta nie ucieka, gdy jest rozwinięta po najechaniu. Nazwy aplikacji i pozycje zostają w `~/.local/state/hum/position.ini`.
 - **Czcionka odtwarzacza** pokazuje dostępne w systemie czcionki łacińskie. HUM preferuje JetBrains Mono lub wariant Nerd Font. Suwak **Rozmiar okna** pozostaje pod podglądem także podczas przewijania ustawień. Skaluje kartę wraz z obszarem kliknięć (75–160%). Wspólne litery tytułu i wykonawcy przesuwają się między utworami. Wyłącz animacje, by zmiana była natychmiastowa.
 - **Ukrywaj po przerwie** chowa pasek po pięciu minutach bez odtwarzania według MPRIS. Możesz wybrać 1–60 minut albo wyłączyć tę funkcję. Wznowienie przywraca zwiniętą kartę, ale nie odsłania paska ukrytego ręcznie.
 - **Tekst piosenki na żywo** jest domyślnie wyłączony. Po włączeniu HUM wysyła tytuł, wykonawcę, album i długość widocznego utworu do [LRCLIB](https://lrclib.net/docs) przez HTTPS. Nie wymaga to logowania do Spotify ani zgody na pobieranie okładek. Na małym pasku widać bieżący wers, a po rozwinięciu także sąsiednie. Bez dopasowanego tekstu z czasami karta ma zwykły rozmiar.

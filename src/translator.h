@@ -32,12 +32,16 @@ public:
     static QString pluralCategory(const QString &language, long long count);
     static QLocale formatLocale(const QString &language);
 
+    // A language picked in HUM's settings; "auto" follows Omarchy again.
+    Q_INVOKABLE void choose(const QString &code);
+
 signals:
     void changed();
 
 private:
     void reload();
 
+    QString m_choice;
     QString m_languageFile;
     QString m_catalogDirectory;
     // A translation, and the language whose catalog it came from, so a

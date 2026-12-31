@@ -14,8 +14,13 @@ ApplicationWindow {
     readonly property bool openPanel: s.mode === "pinned" || s.mode === "hover"
     readonly property real hudScale: Math.min(160, Math.max(75, s.cfg.scale ?? 100)) / 100
     readonly property bool showLyrics: s.cfg.lyrics === true && (s.lyrics?.index ?? -1) >= 0
-    readonly property int compactHeight: showLyrics ? 88 : 64
-    readonly property int expandedHeight: showLyrics ? 208 : 144
+    // Transparent room around the card, matching HudLayout::edge + bleed.
+    readonly property int room: 40
+    // The native buffer keeps space for lyrics, so a line can come and go smoothly.
+    property real words: showLyrics ? 1 : 0
+    Behavior on words { NumberAnimation { duration: card.motion ? 280 : 0; easing.type: Easing.InOutCubic } }
+    readonly property real compactHeight: 64 + 24 * words
+    readonly property real expandedHeight: 144 + 64 * words
     Material.theme: theme.light ? Material.Light : Material.Dark
     Material.background: card.base
     Material.foreground: card.ink
@@ -36,20 +41,19 @@ ApplicationWindow {
     Item {
         id: content
         objectName: "hudContent"
-        width: 352
-        height: win.expandedHeight + 32
+        width: 320 + 2 * win.room
+        height: (win.s.cfg.lyrics === true ? 208 : 144) + 2 * win.room
         transformOrigin: Item.TopLeft
         scale: win.hudScale
 
         HudCard {
             id: card
             objectName: "card"
-            x: 16
-            // Animate only expansion; lyrics and zoom change with the native buffer.
+            x: win.room
             property real reveal: win.openPanel ? 1 : 0
-            y: 16 + (1 - reveal) * (win.s.offset || 0) / win.hudScale
+            y: win.room + (1 - reveal) * (win.s.offset || 0) / win.hudScale
             height: win.compactHeight + reveal * (win.expandedHeight - win.compactHeight)
-            opacity: win.s.mode === "hidden" ? 0 : 1
+            opacity: win.s.mode === "hidden" || win.s.moving ? 0 : 1
             scale: (0.965 + 0.035 * opacity) * (1 + (drag.pressed || controls.adjusting ? 0 : 0.048 * pulse))
             cfg: win.s.cfg
             media: win.s.media
@@ -69,12 +73,13 @@ ApplicationWindow {
                 hud: card
                 lines: win.s.lyrics || ({})
                 expanded: win.openPanel
+                reveal: win.words
             }
             HudControls {
                 id: controls
                 objectName: "controls"
                 hud: card
-                y: win.showLyrics ? 127 : 63
+                y: 63 + 64 * win.words
                 readonly property bool fits: card.height >= y + height
                 opacity: win.openPanel && fits ? 1 : 0
                 enabled: win.openPanel && visible && opacity > 0.9
@@ -92,8 +97,8 @@ ApplicationWindow {
     // this input item stays on the original layer for the entire pointer grab.
     MouseArea {
         id: drag
-        x: 16 * win.hudScale
-        y: 16 * win.hudScale
+        x: win.room * win.hudScale
+        y: win.room * win.hudScale
         width: 320 * win.hudScale
         height: 63 * win.hudScale
         enabled: win.openPanel

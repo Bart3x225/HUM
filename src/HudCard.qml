@@ -38,16 +38,20 @@ Item {
     LayoutMirroring.enabled: Qt.locale(translator.language).textDirection === Qt.RightToLeft
     LayoutMirroring.childrenInherit: true
 
-    Repeater {
-        model: card.cfg.glow === false ? 0 : 6
-        Rectangle {
-            required property int index
-            anchors.fill: parent
-            anchors.margins: -1.2 * (index + 1)
-            radius: card.curve ? card.curve - anchors.margins : 0
-            color: card.accent
-            opacity: (0.014 + 0.04 * card.pulse) * (1 - index / 6)
-            Behavior on opacity { NumberAnimation { duration: card.motion ? 33 : 0 } }
+    // Effects follow the music: nothing repaints while paused or faded out.
+    readonly property bool live: motion && !!media.playing && opacity > 0
+    Loader {
+        anchors.fill: parent
+        active: card.cfg.glow !== false
+        sourceComponent: Glow {
+            cfg: card.cfg; tone: card.accent; curve: card.curve; pulse: card.pulse; live: card.live
+        }
+    }
+    Loader {
+        anchors.fill: parent
+        active: !!(card.cfg.sparks || card.cfg.ripple)
+        sourceComponent: Particles {
+            cfg: card.cfg; tone: card.accent; curve: card.curve; pulse: card.pulse; live: card.live
         }
     }
     Rectangle {
@@ -82,6 +86,12 @@ Item {
             GradientStop { position: 0.46; color: "#00ffffff" }
             GradientStop { position: 1; color: "#13ffffff" }
         }
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: !!card.cfg.dust
+        sourceComponent: Dust { cfg: card.cfg; tone: card.accent; pulse: card.pulse; live: card.live }
     }
 
     Item {

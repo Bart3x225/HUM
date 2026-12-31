@@ -113,6 +113,14 @@ QString Translator::translate(const char *, const char *sourceText, const char *
     return {};
 }
 
+void Translator::choose(const QString &code) {
+    const QString next = code == "auto" ? QString() : code;
+    if (next == m_choice)
+        return;
+    m_choice = next;
+    reload();
+}
+
 void Translator::reload() {
     const auto paths = m_watcher.files() + m_watcher.directories();
     if (!paths.isEmpty())
@@ -129,7 +137,7 @@ void Translator::reload() {
         m_watcher.addPath(m_languageFile);
 
     // Catalogs are compiled in, so only a different language needs a reload.
-    const QString language = readLanguage(m_languageFile);
+    const QString language = m_choice.isEmpty() ? readLanguage(m_languageFile) : m_choice;
     if (language == this->language())
         return;
 

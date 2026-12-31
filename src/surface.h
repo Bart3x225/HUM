@@ -6,6 +6,7 @@
 #include <QRect>
 #include <QSettings>
 #include <QTimer>
+#include <QVariantMap>
 
 class Backend;
 class QQuickWindow;
@@ -24,6 +25,11 @@ public:
 
 private:
     void selectScreen(QScreen *next);
+    void selectScreen(QScreen *next, QPoint at);
+    QPoint remembered(QScreen *on) const;
+    void follow();
+    void arrive();
+    QString appKey() const;
     void place(QPoint requested, bool moved = false);
     void placePreview(QPoint requested);
     void moveBy(int dx, int dy, bool end);
@@ -40,7 +46,11 @@ private:
     QQuickWindow &window;
     Backend &backend;
     QSettings store;
-    QTimer fade;
+    QTimer fade, travel;
+    QVariantMap seen;       // Last focus acted on.
+    QString app, home;      // Focused app and its monitor, while following.
+    QPointer<QScreen> goal; // Where the fading card reappears.
+    QPoint goalPos;
     bool unmapping = false;
     LayerShellQt::Window *layer = nullptr;
     xcb_connection_t *xcb = nullptr;

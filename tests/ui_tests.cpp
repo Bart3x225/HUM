@@ -179,7 +179,7 @@ private slots:
         auto *card = ui.item("card");
         QVERIFY(card);
         QVERIFY(!ui.window->isVisible());
-        QCOMPARE(ui.window->size(), QSize(352, 176));
+        QCOMPARE(ui.window->size(), QSize(400, 224));
         ui.backend.command("toggle");
         ui.window->show();
         QVERIFY(QTest::qWaitForWindowExposed(ui.window));
@@ -205,10 +205,10 @@ private slots:
         QVERIFY(!frame.isNull());
         QCOMPARE(frame.pixelColor(0, 0).alpha(), 0);
         ui.backend.put("offset", 80);
-        QTRY_COMPARE(card->y(), 96.0);
+        QTRY_COMPARE(card->y(), 120.0);
         ui.backend.command("expand");
         QTRY_COMPARE(card->height(), 144.0);
-        QTRY_COMPARE(card->y(), 16.0);
+        QTRY_COMPARE(card->y(), 40.0);
         ui.backend.put("frame", QVariantMap {{"pulse", 1.0}, {"bars", QVariantList {1.0}}});
         QTRY_VERIFY(card->scale() > 1.045 && card->scale() <= 1.05);
         auto cfg = ui.prefs.cfg;
@@ -642,7 +642,8 @@ private slots:
         QCOMPARE(backgrounds.size(), palettes.size());
         ui.backend.put("lyrics", QVariantMap{{"index", 3}, {"previous", "Previous"}, {"current", "Line A"}, {"next", "Line B"}});
         auto *strip = ui.item("lyricsStrip");
-        QVERIFY(strip && strip->isVisible());
+        QVERIFY(strip);
+        QTRY_VERIFY(strip->isVisible());
         QTRY_COMPARE(strip->property("activeText").toString(), "Line A");
         ui.backend.put("lyrics", QVariantMap{{"index", 4}, {"previous", "Line A"}, {"current", "Line B"}, {"next", "Line C"}});
         QTRY_COMPARE(strip->property("activeText").toString(), "Line B");
@@ -683,6 +684,120 @@ private slots:
         ui.capture("window-size-small");
         ui.click("apply");
         QCOMPARE(ui.prefs.cfg["scale"].toInt(), 160);
+    }
+
+    void tilesUseTheWholeWindow()
+    {
+        Scene ui("Settings");
+        QVERIFY(ui.window && QTest::qWaitForWindowExposed(ui.window));
+        auto tile = [&](const char *inside) {
+            auto *i = ui.item(inside);
+            while (i && !i->property("slot").isValid()) i = i->parentItem();
+            return i ? i->mapRectToScene(i->boundingRect()) : QRectF();
+        };
+        const QStringList all {"styleBox", "glow", "sparks", "sensitivity", "follow", "web", "toggleKey"};
+        ui.language("pl");
+        for (int width : {1582, 1120, 760, 360}) {
+            ui.window->resize(width, 856);
+            QTest::qWait(60);
+            QList<QRectF> seen;
+            qreal left = width, right = 0;
+            for (const auto &name : all) {
+                const auto r = tile(name.toLatin1());
+                QVERIFY(!r.isEmpty());
+                for (const auto &other : seen) QVERIFY2(!other.intersects(r), qPrintable(name));
+                seen << r;
+                left = qMin(left, r.left());
+                right = qMax(right, r.right());
+            }
+            QVERIFY2(left < 30 && width - right < 45, qPrintable(QString("%1: %2..%3").arg(width).arg(left).arg(right)));
+            ui.capture(QString("tiles-%1").arg(width));
+        }
+    }
+
+    void languageSwitch()
+    {
+        Scene ui("Settings");
+        QVERIFY(ui.window && QTest::qWaitForWindowExposed(ui.window));
+        QCOMPARE(ui.item("save")->property("text").toString(), "Save");
+        ui.item("languageBox")->setProperty("currentIndex", 2);
+        QCOMPARE(ui.item("save")->property("text").toString(), "Zapisz");
+        QCOMPARE(ui.prefs.cfg["language"].toString(), "auto");
+        ui.click("apply");
+        ui.prefs.load();
+        QCOMPARE(ui.prefs.cfg["language"].toString(), "pl");
+        ui.item("languageBox")->setProperty("currentIndex", 0);
+        QCOMPARE(ui.item("save")->property("text").toString(), "Save");
+    }
+
+    void effects()
+    {
+        {
+            Scene ui("Settings");
+            QVERIFY(ui.window && QTest::qWaitForWindowExposed(ui.window));
+            ui.item("glowBox")->setProperty("currentIndex", 1);
+            ui.item("glowStrength")->setProperty("value", 220);
+            ui.item("glowSize")->setProperty("value", 28);
+            ui.item("glowReact")->setProperty("value", 150);
+            ui.item("particleAmount")->setProperty("value", 160);
+            for (auto id : {"sparks", "dust", "ripple"}) ui.item(id)->setProperty("checked", true);
+            ui.capture("effects-settings");
+            ui.click("apply");
+            ui.prefs.load();
+            const auto &c = ui.prefs.cfg;
+            QCOMPARE(c["glowStyle"].toString(), "neon");
+            QCOMPARE(c["glowStrength"].toInt(), 220);
+            QCOMPARE(c["glowSize"].toInt(), 28);
+            QCOMPARE(c["glowReact"].toInt(), 150);
+            QCOMPARE(c["particleAmount"].toInt(), 160);
+            QVERIFY(c["sparks"].toBool() && c["dust"].toBool() && c["ripple"].toBool());
+        }
+        Scene ui;
+        ui.populate();
+        ui.backend.command("toggle");
+        ui.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        auto cfg = ui.prefs.cfg;
+        QVERIFY(ui.item("glowEffect") && !ui.item("particlesEffect") && !ui.item("dustEffect"));
+        for (auto id : {"sparks", "dust", "ripple"}) cfg[id] = true;
+        QVERIFY(ui.prefs.save(cfg));
+        auto *field = ui.item("particlesEffect");
+        QVERIFY(field && ui.item("dustEffect"));
+        auto frame = ui.backend.data["frame"].toMap();
+        auto pulse = [&](double p) { frame["pulse"] = p; ui.backend.put("frame", frame); };
+        auto flying = [&] {
+            int n = 0;
+            for (auto *i : field->childItems()) n += i->isVisible() && i->width() > 0;
+            return n;
+        };
+        pulse(1);
+        QCOMPARE(field->property("beats").toInt(), 0); // Paused: nothing moves.
+        pulse(0);
+        auto media = ui.backend.data["media"].toMap();
+        media["playing"] = true;
+        ui.backend.put("media", media);
+        QTRY_COMPARE(ui.item("card")->opacity(), 1.0);
+        pulse(1);
+        pulse(.7);
+        QCOMPARE(field->property("beats").toInt(), 1); // A decay is not a beat.
+        QVERIFY(flying() >= 8);
+        for (auto look : {"soft", "neon", "rainbow", "breathe"}) {
+            cfg["glowStyle"] = look;
+            cfg["glowSize"] = 32;
+            cfg["glowStrength"] = 200;
+            QVERIFY(ui.prefs.save(cfg));
+            pulse(0);
+            pulse(1);
+            QTest::qWait(130);
+            if (!qEnvironmentVariableIsEmpty("HUM_UI_SHOTS"))
+                QVERIFY(ui.window->grabWindow().save(qEnvironmentVariable("HUM_UI_SHOTS") + "/glow-" + look + ".png"));
+        }
+        pulse(0);
+        QTRY_COMPARE_WITH_TIMEOUT(flying(), 0, 1500); // Every particle finishes and hides.
+        cfg["motion"] = false;
+        QVERIFY(ui.prefs.save(cfg));
+        pulse(1);
+        QCOMPARE(flying(), 0);
     }
 
     void personalization()

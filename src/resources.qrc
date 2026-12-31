@@ -8,6 +8,9 @@
         <file alias="i18n/pl.json">i18n/pl.json</file>
         <file alias="HudControls.qml">HudControls.qml</file>
         <file>LyricStrip.qml</file>
+        <file>Glow.qml</file>
+        <file>Particles.qml</file>
+        <file>Dust.qml</file>
         <file>MorphText.qml</file>
         <file alias="Settings.qml">Settings.qml</file>
     </qresource>

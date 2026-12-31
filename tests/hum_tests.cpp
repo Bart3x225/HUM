@@ -219,6 +219,34 @@ private slots:
         QVERIFY(!timer->isActive());
     }
 
+    void newOptions()
+    {
+        QTemporaryDir d;
+        Backend b;
+        Prefs p(b, d.filePath("config.json"));
+        QCOMPARE(p.cfg["language"].toString(), "auto");
+        QVERIFY(!p.cfg["follow"].toBool());
+        for (const auto &[key, bad] : QList<QPair<QString, QVariant>> {{"glowStyle", "fire"}, {"glowStrength", 24},
+                 {"glowSize", 33}, {"glowReact", 201}, {"particleAmount", 1.5}, {"sparks", 1}, {"follow", "yes"}, {"language", "xx"}}) {
+            auto c = p.cfg;
+            c[key] = bad;
+            QVERIFY2(!p.valid(c), qPrintable(key));
+        }
+        // A file from before these options keeps working.
+        auto old = p.cfg;
+        for (auto k : {"glowStyle", "glowStrength", "glowSize", "glowReact", "sparks", "dust", "ripple",
+                       "particleAmount", "follow", "language"}) old.remove(k);
+        old["radius"] = 9;
+        QFile f(p.path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QJsonDocument::fromVariant(old).toJson());
+        f.close();
+        p.load();
+        QCOMPARE(p.cfg["radius"].toInt(), 9);
+        QCOMPARE(p.cfg["glowStyle"].toString(), "soft");
+        QVERIFY(!b.data["configError"].toBool());
+    }
+
     void artworkDefaultAndOptOut()
     {
         QTemporaryDir d;

@@ -7,19 +7,31 @@
 // Design units are scaled into Qt screen coordinates. Only X Shape needs
 // a second conversion to physical pixels, so retain fractional card edges.
 struct HudLayout {
+    // Positions and clamping use the card plus this margin.
+    static constexpr int edge = 16;
+    // Extra transparent room for glow and particles. It may hang off the screen
+    // and never moves the card, so saved positions keep their meaning.
+    static constexpr int bleed = 24;
+
     int percent = 100;
-    bool lyrics = false;
+    bool lyrics = false; // Room is reserved as long as lyrics are enabled.
+    bool words = lyrics; // A line is on the card right now.
 
     qreal scale() const { return percent / 100.0; }
-    int compactHeight() const { return lyrics ? 88 : 64; }
-    int expandedHeight() const { return lyrics ? 208 : 144; }
-    QSize size() const { return QSize(352, expandedHeight() + 32) * scale(); }
+    int compactHeight() const { return words ? 88 : 64; }
+    int expandedHeight() const { return words ? 208 : 144; }
+    int roomHeight(bool expanded) const { return expanded ? (lyrics ? 208 : 144) : (lyrics ? 88 : 64); }
+    QSize size() const { return QSize(320 + 2 * edge, roomHeight(true) + 2 * edge) * scale(); }
+    QSize buffer() const
+    {
+        return QSize(320 + 2 * (edge + bleed), roomHeight(true) + 2 * (edge + bleed)) * scale();
+    }
+    QPoint margin() const { return QPoint(1, 1) * qRound(bleed * scale()); }
 
     QRectF card(bool expanded, int offset) const
     {
-        const auto s = scale();
-        return {16 * s, 16 * s + (expanded ? 0 : offset), 320 * s,
-                (expanded ? expandedHeight() : compactHeight()) * s};
+        const auto s = scale(), at = (edge + bleed) * s;
+        return {at, at + (expanded ? 0 : offset), 320 * s, (expanded ? expandedHeight() : compactHeight()) * s};
     }
 };
 
@@ -27,7 +39,7 @@ struct HudLayout {
 inline QPair<QPoint, int> position(QPoint requested, QSize screen, HudLayout layout = {})
 {
     const auto size = layout.size();
-    const int compact = qRound((layout.compactHeight() + 32) * layout.scale());
+    const int compact = qRound((layout.roomHeight(false) + 2 * HudLayout::edge) * layout.scale());
     const int x = qBound(0, requested.x(), qMax(0, screen.width() - size.width()));
     const int y = qBound(0, requested.y(), qMax(0, screen.height() - compact));
     const int top = qMin(y, qMax(0, screen.height() - size.height()));

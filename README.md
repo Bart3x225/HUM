@@ -52,6 +52,9 @@ Open `hum settings` to preview changes. The default card is Rounded at 80% opaci
 
 ![Lagoon, Matcha, Peach, Paper, Mono and Dusk](docs/palettes.png)
 
+- **Language** in the header switches HUM between English, Polish and Danish. **Automatic** follows Omarchy's language.
+- **Glow** has four styles (Soft, Neon, Rainbow, Breathing) with intensity, reach and beat response. **Particles** adds sparks, floating dust and a wave on strong hits; combine them freely. Effects stop while music is paused.
+- **Follow the active app** (Hyprland only, off by default) moves the card to the monitor you are using. Drag the card while an app is focused to choose its spot there; HUM returns to it whenever you come back. An app without a spot uses the last one on that monitor. The card never moves while the pointer is over it in hover mode. App names and positions stay in `~/.local/state/hum/position.ini`.
 - **Player font** lists installed Latin fonts, preferring JetBrains Mono or its Nerd Font variant when available. The **Window size** slider stays right below the preview as you scroll. It scales the card and its pointer area together (75–160%). Shared letters move between track titles and artist names; disable **Motion** for instant changes.
 - **Hide when idle** hides the card after five minutes without MPRIS playback. Set the delay to 1–60 minutes or disable it. Resuming playback restores the compact card, unless you hid it manually.
 - **Synced lyrics** is off by default. When enabled, HUM sends the visible track's title, artist, album and duration to [LRCLIB](https://lrclib.net/docs) over HTTPS. This is separate from artwork permission and needs no Spotify account access. The compact card shows the current line; expand it for the surrounding lines. If no timed match is available, the card keeps its normal layout.

@@ -6,6 +6,7 @@
 class Prefs : public QObject {
     Q_OBJECT
     Q_PROPERTY(QStringList fonts READ fonts CONSTANT)
+    Q_PROPERTY(bool canFollow READ canFollow CONSTANT)
     Q_PROPERTY(bool autostart READ autostart NOTIFY updated)
     Q_PROPERTY(QStringList occupied READ occupied NOTIFY occupiedChanged)
     Q_PROPERTY(QVariantMap values READ values NOTIFY updated)
@@ -26,6 +27,8 @@ public:
         if (!list.contains(chosen)) list.prepend(chosen);
         return list;
     }
+    // Focus events come from Hyprland; other desktops have no common protocol.
+    bool canFollow() const { return !qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE"); }
     const QStringList installed = availableFonts();
     Backend& b;
     QString path;
@@ -38,7 +41,10 @@ public:
         { "autoHide", true }, { "idleMinutes", 5 }, { "scale", 100 },
         { "lyrics", false }, { "fontFamily", installed.first() },
         { "expandKey", "SUPER+SHIFT+M" }, { "toggleKey", "SUPER+SHIFT+CTRL+M" },
-        { "motion", true }, { "hover", true }, { "https", true }, { "glow", true } };
+        { "motion", true }, { "hover", true }, { "https", true }, { "glow", true },
+        { "glowStyle", "soft" }, { "glowStrength", 100 }, { "glowSize", 14 }, { "glowReact", 100 },
+        { "sparks", false }, { "dust", false }, { "ripple", false }, { "particleAmount", 100 },
+        { "follow", false }, { "language", "auto" } };
     QVariantMap cfg = defaults;
     QVariantMap values() const { return cfg; }
     Prefs(Backend& owner, QString file, QString loginFile = {})
@@ -114,7 +120,8 @@ public:
         for (auto k : { "bg", "fg", "accent" })
             if (!QRegularExpression("^#[0-9a-fA-F]{6}\\z").match(c[k].toString()).hasMatch())
                 return false;
-        for (auto k : { "motion", "hover", "https", "glow", "autoHide", "lyrics" })
+        for (auto k : { "motion", "hover", "https", "glow", "autoHide", "lyrics",
+                       "sparks", "dust", "ripple", "follow" })
             if (c[k].typeId() != QMetaType::Bool)
                 return false;
         const int minutes = QJsonValue::fromVariant(c["idleMinutes"]).toInt();
@@ -123,6 +130,16 @@ public:
         if (minutes < 1 || minutes > 60 || scale < 75 || scale > 160
             || c["fontFamily"].typeId() != QMetaType::QString || face.trimmed().isEmpty()
             || face.size() > 160 || face.contains(QRegularExpression("[\\x00-\\x1f]"))) return false;
+        if (!QStringList { "soft", "neon", "rainbow", "breathe" }.contains(c["glowStyle"].toString())
+            || !QStringList { "auto", "en", "pl", "da" }.contains(c["language"].toString()))
+            return false;
+        struct Range { const char *key; int low, high; };
+        for (auto r : { Range { "glowStrength", 25, 300 }, Range { "glowSize", 4, 32 },
+                        Range { "glowReact", 0, 200 }, Range { "particleAmount", 25, 200 } }) {
+            const auto v = QJsonValue::fromVariant(c[r.key]);
+            if (!v.isDouble() || v.toDouble() != v.toInt() || v.toInt() < r.low || v.toInt() > r.high)
+                return false;
+        }
         const int bands = QJsonValue::fromVariant(c["pulseBands"]).toInt(-1);
         if (bands < 0 || bands > 4095)
             return false;
@@ -165,7 +182,9 @@ public:
         }
         auto data = QJsonDocument::fromJson(f.readAll()).object().toVariantMap();
         for (auto key : {"sensitivity", "expandKey", "toggleKey", "pulseBands", "pulseSensitivity",
-                         "autoHide", "idleMinutes", "fontFamily", "scale", "lyrics"})
+                         "autoHide", "idleMinutes", "fontFamily", "scale", "lyrics",
+                         "glowStyle", "glowStrength", "glowSize", "glowReact", "sparks", "dust", "ripple",
+                         "particleAmount", "follow", "language"})
             if (!data.contains(key)) data.insert(key, defaults.value(key));
         apply(data);
     }
