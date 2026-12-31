@@ -15,6 +15,7 @@ public static class Win {
   [DllImport("user32")] public static extern bool GetWindowRect(IntPtr w, out Rect r);
   [DllImport("user32")] public static extern IntPtr WindowFromPoint(Point p);
   [DllImport("user32")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32")] public static extern void mouse_event(uint what, int x, int y, uint data, IntPtr extra);
   [DllImport("user32")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32", EntryPoint="GetWindowLongPtrW")] public static extern IntPtr Style(IntPtr w, int i);
   public static IntPtr Card(uint pid) {
@@ -35,6 +36,15 @@ function Shot($name) {
   $g.CopyFromScreen($s.Location, [System.Drawing.Point]::Empty, $s.Size)
   $b.Save("$Shots\$name.png"); $g.Dispose(); return $b
 }
+# Real input. Asking which window is under the pointer does not prove that the
+# window reacts to it.
+function Move($x, $y) {
+  foreach ($d in 6, 3, 0) { [void][Win]::SetCursorPos($x - $d, $y); [Win]::mouse_event(1, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 70 }
+}
+function Press { [Win]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 90 }
+function Release { [Win]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 90 }
+function Under($x, $y) { $p = New-Object Win+Point; $p.X = $x; $p.Y = $y; return [Win]::WindowFromPoint($p) -eq $card }
+function Count { return @(Get-Process hum -ErrorAction SilentlyContinue).Count }
 # A plain window behind the card shows whether its corners are really transparent.
 $back = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-Command', 'Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.WindowState = "Maximized"; $f.FormBorderStyle = "None"; $f.BackColor = "SeaGreen"; $f.Text = "Backdrop"; [void]$f.ShowDialog()'
 $env:HUM_DEMO = "75"
@@ -65,10 +75,24 @@ $middle = $image.GetPixel($r.L + 200, $r.T + 50)
 Check ($middle -ne $empty.GetPixel($r.L + 200, $r.T + 50) -and ($middle.R + $middle.G + $middle.B) -gt 0) "the card is painted ($middle)"
 
 $x = $r.L + 200; $y = $r.T + 60
+# This spot belongs to the card only while it is open.
+$low = $r.T + 150
+Move $x $low; Start-Sleep 1
+Check (-not (Under $x $low)) "the compact card leaves the space below it free"
+Move $x $y; Start-Sleep 2
+Move $x $low; Start-Sleep -Milliseconds 150
+Check (Under $x $low) "hovering opens the card"
+[void](Shot "hover")
+Move 5 600; Start-Sleep 2
+Move $x $low; Start-Sleep -Milliseconds 300
+Check (-not (Under $x $low)) "leaving closes it again"
+Move 5 600
 $at = New-Object Win+Point; $at.X = $x; $at.Y = $y
 $p = Start-Process $hum -ArgumentList "safe" -PassThru -Wait
 [void][Win]::SetCursorPos($x, $y); Start-Sleep 1
 Check ([Win]::WindowFromPoint($at) -ne $card) "safe mode lets clicks through"
+Move ($r.L + 277) ($r.T + 121); Press; Release; Start-Sleep 3
+Check ((Count) -eq 1) "a click in safe mode does not reach HUM"
 [void][Win]::SetCursorPos(5, 600)
 $p = Start-Process $hum -ArgumentList "expand" -PassThru -Wait
 Check ($p.ExitCode -eq 0) "expand from the command line"
@@ -81,7 +105,16 @@ Check ([Win]::WindowFromPoint($edge) -ne $card) "the glow margin lets clicks thr
 $main.Refresh()
 "memory $([int]($main.WorkingSet64 / 1MB)) MB, CPU $([int]$main.TotalProcessorTime.TotalSeconds) s"
 
-[void](Start-Process $hum -ArgumentList "settings" -PassThru)
+Move ($r.L + 150) ($r.T + 60); Press
+for ($i = 1; $i -le 12; $i++) { [void][Win]::SetCursorPos($r.L + 150 - 10 * $i, $r.T + 60 + 8 * $i); Start-Sleep -Milliseconds 40 }
+Start-Sleep -Milliseconds 200; Release; Start-Sleep -Milliseconds 400
+$to = New-Object Win+Rect; [void][Win]::GetWindowRect($card, [ref]$to)
+Check ([Math]::Abs($to.L - $r.L + 120) -le 3 -and [Math]::Abs($to.T - $r.T - 96) -le 3) "dragging moves the card ($($to.L - $r.L), $($to.T - $r.T))"
+[void](Shot "dragged")
+Move ($to.L + 277) ($to.T + 121); Press; Release
+for ($i = 0; $i -lt 20 -and (Count) -lt 2; $i++) { Start-Sleep -Milliseconds 500 }
+Check ((Count) -eq 2) "clicking the settings button opens settings"
+if ((Count) -lt 2) { [void](Start-Process $hum -ArgumentList "settings" -PassThru) }
 Start-Sleep 10
 [void](Shot "settings")
 # The worst case for an update: another settings window that is only just starting.
