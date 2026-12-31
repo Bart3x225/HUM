@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDeadlineTimer>
 #include <QElapsedTimer>
 #include <QObject>
 #include <QPointer>
@@ -17,6 +18,7 @@ public:
 private:
     void sync();
     void fetch(const QVariantMap &media);
+    void retryLater(int seconds);
     qint64 estimatedPosition() const;
     void publish();
 
@@ -26,6 +28,9 @@ private:
     QVariantList track;
     QList<QPair<qint64, QString>> lines;
     QTimer boundary;
+    QTimer retry{this};
+    QDeadlineTimer quiet; // Retry-After covers the whole service, not one track.
+    int retries = 0;
     QElapsedTimer clock;
     quint64 revision = 0;
     qint64 sample = -1, anchor = -1;

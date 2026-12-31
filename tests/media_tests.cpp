@@ -39,9 +39,17 @@ public:
         payload.remove(0, size);
         return size;
     }
-    void complete(const QByteArray &bytes, int code = 200)
+    void fail(NetworkError code)
+    {
+        setError(code, "Test failure");
+        setFinished(true);
+        emit finished();
+    }
+    void complete(const QByteArray &bytes, int code = 200, const QByteArray &retryAfter = {})
     {
         payload = bytes;
+        if (!retryAfter.isEmpty())
+            setRawHeader("Retry-After", retryAfter);
         setAttribute(QNetworkRequest::HttpStatusCodeAttribute, code);
         emit readyRead();
         setFinished(true);
@@ -435,6 +443,73 @@ private slots:
         reject(R"({"instrumental":true,"syncedLyrics":"[00:00]B"})");
         reject(QByteArray(1024 * 1024, 'x'));
         QVERIFY(net.replies.last()->aborted);
+    }
+
+    void lyricsRetryTransientFailures()
+    {
+        Backend b;
+        TestNetwork net;
+        Lyrics lyrics(b, &net);
+        b.command("toggle");
+        b.put("cfg", QVariantMap { { "lyrics", true } });
+        b.put("position", 0LL);
+        QVariantMap media { { "artist", "Unit" }, { "title", "Test" }, { "album", "Record" }, { "length", 180000000LL } };
+        auto show = [&](const QString &track) {
+            media["track"] = track;
+            b.put("media", media);
+        };
+        const QByteArray song = R"({"syncedLyrics":"[00:00]A"})";
+        auto current = [&] { return b.data.value("lyrics").toMap().value("current").toString(); };
+        show("/timeout");
+        QCOMPARE(net.replies.size(), 1);
+        const auto url = net.replies.last()->request().url();
+        net.replies.last()->fail(QNetworkReply::OperationCanceledError);
+        QCOMPARE(net.replies.size(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(net.replies.size(), 2, 2000);
+        QCOMPARE(net.replies.last()->request().url(), url);
+        net.replies.last()->complete(song);
+        QCOMPARE(current(), "A");
+
+        auto *retry = lyrics.findChild<QTimer *>("retryDeadline");
+        QVERIFY(retry);
+        // Spaced out and bounded, also when the service stays down.
+        show("/down");
+        int delay = 0, retries = 0;
+        for (net.replies.last()->complete({}, 503); retry->isActive(); net.replies.last()->complete({}, 503)) {
+            QVERIFY(++retries < 10);
+            QVERIFY(retry->interval() > delay);
+            delay = retry->interval();
+            retry->start(0);
+            QTRY_COMPARE(net.replies.size(), 3 + retries);
+        }
+        QCOMPARE(retries, 3);
+        // A definite answer is final, even without lyrics.
+        for (int status : { 404, 400, 302 }) {
+            show(QString("/final/%1").arg(status));
+            net.replies.last()->complete({}, status);
+            QVERIFY(!retry->isActive());
+        }
+        // A retry belongs to its track and to the permission to send it.
+        show("/skipped");
+        net.replies.last()->complete({}, 500);
+        QVERIFY(retry->isActive());
+        show("/next");
+        QVERIFY(!retry->isActive());
+        net.replies.last()->fail(QNetworkReply::HostNotFoundError);
+        QVERIFY(retry->isActive());
+        b.put("cfg", QVariantMap { { "lyrics", false } });
+        QVERIFY(!retry->isActive());
+        b.put("cfg", QVariantMap { { "lyrics", true } });
+        // The server's pause applies to every request, not only to the refused one.
+        const auto count = net.replies.size();
+        net.replies.last()->complete({}, 429, "2");
+        QVERIFY(retry->interval() >= 2000);
+        show("/limited");
+        QCOMPARE(net.replies.size(), count);
+        QVERIFY(retry->isActive());
+        QTRY_COMPARE_WITH_TIMEOUT(net.replies.size(), count + 1, 4000);
+        net.replies.last()->complete(song);
+        QCOMPARE(current(), "A");
     }
 
     void lrcBoundaries()
