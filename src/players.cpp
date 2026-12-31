@@ -22,6 +22,13 @@ Players::Players(Backend &owner) : b(owner)
     connect(&b, &Backend::adjusted, this, &Players::adjust);
     connect(&b, &Backend::changed, this, &Players::syncTimeline);
     positionTimer.setInterval(850);
+    handoff.setSingleShot(true);
+    handoff.setInterval(2000);
+    connect(&handoff, &QTimer::timeout, this, [this] {
+        handedOff = true;
+        publish();
+        handedOff = false;
+    });
     connect(&positionTimer, &QTimer::timeout, this, &Players::readPosition);
     bus.connect({}, path, api, "Seeked", this, SLOT(seeked(qlonglong,QDBusMessage)));
     bus.connect(dbus, busPath, dbus, "NameOwnerChanged", this, SLOT(ownerChanged(QString,QString,QString)));
@@ -169,6 +176,17 @@ void Players::publish(bool initial)
     const auto current = b.data.value("media").toMap().value("id").toString();
     // Slow startup replies still participate in the original name-order tie break.
     auto media = choose(available, initial ? QString() : current);
+    if (!onPhone(media.value("id").toString())) {
+        handoff.stop();
+    } else if (!handedOff && !onPhone(current) && available.contains(current)) {
+        // Usually the phone just has not noticed the pause yet. Stay put for now.
+        if (!handoff.isActive())
+            handoff.start();
+        for (const auto &id : available.keys())
+            if (onPhone(id))
+                available.remove(id);
+        media = choose(available, current);
+    }
     if (!media.isEmpty())
         media.insert("pid", players.value(media.value("id").toString()).pid);
     if (media.value("id").toString() != current) {

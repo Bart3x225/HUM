@@ -44,6 +44,8 @@ private:
     void readPosition();
     void samplePosition(qint64 value);
     QTimer positionTimer;
+    QTimer handoff; // A phone must keep playing this long to replace a local player.
+    bool handedOff = false;
     quint64 positionToken = 0;
     bool reading = false, tracking = false, playing = false;
     QVariantList timeline;

@@ -532,6 +532,38 @@ private slots:
         QCOMPARE(choose(p, "").value("id").toString(), phone);
     }
 
+    void pauseDoesNotFlashThePhone()
+    {
+        // The phone mirrors the same track, but reports a pause a moment later.
+        TestPlayer phone("kdeconnect.mpris_1"), local("spotify");
+        for (auto *p : {&phone, &local}) {
+            p->fields["PlaybackStatus"] = "Playing";
+            QVERIFY(p->start());
+        }
+        Backend b;
+        Players players(b);
+        auto id = [&] { return b.data["media"].toMap()["id"].toString(); };
+        QTRY_COMPARE(id(), local.id);
+        bool lost = false;
+        connect(&b, &Backend::changed, this, [&] { lost |= id() != local.id; });
+        for (int i = 0; i < 2; ++i) {
+            QVERIFY(local.change({{"PlaybackStatus", "Paused"}}));
+            QTRY_VERIFY(!b.data["media"].toMap()["playing"].toBool());
+            QTest::qWait(600);
+            QVERIFY(phone.change({{"PlaybackStatus", "Paused"}}));
+            QTest::qWait(1700);
+            QVERIFY(!lost);
+            for (auto *p : {&local, &phone})
+                QVERIFY(p->change({{"PlaybackStatus", "Playing"}}));
+            QTRY_VERIFY(b.data["media"].toMap()["playing"].toBool());
+        }
+        // Music that really goes on playing on the phone still takes over.
+        QVERIFY(local.change({{"PlaybackStatus", "Paused"}}));
+        QTRY_COMPARE_WITH_TIMEOUT(id(), phone.id, 3000);
+        QVERIFY(local.change({{"PlaybackStatus", "Playing"}}));
+        QTRY_COMPARE_WITH_TIMEOUT(id(), local.id, 300);
+    }
+
     void compactLyricsTimeline()
     {
         TestPlayer player("Compact");
