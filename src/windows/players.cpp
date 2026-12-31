@@ -72,6 +72,7 @@ struct WinPlayers::Worker {
         std::shared_ptr<std::atomic<bool>> stale = std::make_shared<std::atomic<bool>>(true);
         QVariantMap metadata;
         QByteArray cover;
+        int coverRetries = 0;
     };
 
     WinPlayers &owner;
@@ -129,9 +130,12 @@ struct WinPlayers::Worker {
         auto artist = text(media.Artist());
         if (artist.isEmpty())
             artist = text(media.AlbumArtist());
-        k.metadata = {{"xesam:title", text(media.Title())}, {"xesam:album", text(media.AlbumTitle())}};
+        QVariantMap metadata {{"xesam:title", text(media.Title())}, {"xesam:album", text(media.AlbumTitle())}};
         if (!artist.isEmpty())
-            k.metadata["xesam:artist"] = QStringList {artist};
+            metadata["xesam:artist"] = QStringList {artist};
+        if (metadata != k.metadata)
+            k.coverRetries = 3;
+        k.metadata = metadata;
         k.cover.clear();
         const auto thumbnail = media.Thumbnail();
         if (!thumbnail)
@@ -145,7 +149,13 @@ struct WinPlayers::Worker {
             k.cover.resize(size);
             reader.ReadBytes(winrt::array_view<uint8_t>(reinterpret_cast<uint8_t *>(k.cover.data()), size));
         } catch (const winrt::hresult_error &) {
-            return; // Often still being written; another change event follows.
+            // Often still being written. Another event usually follows, but not always.
+            k.cover.clear();
+            if (k.coverRetries > 0) {
+                --k.coverRetries;
+                *k.stale = true;
+            }
+            return;
         }
         const auto image = QImage::fromData(k.cover);
         const auto cut = withoutPadding(image);
@@ -162,8 +172,15 @@ struct WinPlayers::Worker {
         Volumes volumes;
         for (auto i = known.begin(); i != known.end(); ++i) {
             try {
-                if (*i->stale)
-                    describe(*i);
+                if (*i->stale) {
+                    try {
+                        describe(*i);
+                    } catch (const winrt::hresult_error &) {
+                        *i->stale = true; // A busy player; ask again on the next round.
+                        if (i->metadata.isEmpty())
+                            continue;
+                    }
+                }
                 const auto info = i->session.GetPlaybackInfo();
                 const auto can = info.Controls();
                 const auto time = i->session.GetTimelineProperties();

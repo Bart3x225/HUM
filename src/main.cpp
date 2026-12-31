@@ -52,7 +52,9 @@ int main(int argc, char* argv[])
 #endif
     QApplication app(argc, argv);
     app.setApplicationName("hum");
+#ifndef Q_OS_WIN // Qt would append it to a title that already says HUM.
     app.setApplicationDisplayName("HUM");
+#endif
     app.setApplicationVersion(HUM_VERSION);
 
     // Matches the window to hum.desktop, so the compositor (Wayland app_id)
