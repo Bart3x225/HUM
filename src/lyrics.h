@@ -31,6 +31,7 @@ private:
     QTimer retry{this};
     QDeadlineTimer quiet; // Retry-After covers the whole service, not one track.
     int retries = 0;
+    enum { Exact, Search, Recheck } step = Exact;
     QElapsedTimer clock;
     quint64 revision = 0;
     qint64 sample = -1, anchor = -1;

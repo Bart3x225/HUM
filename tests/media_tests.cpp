@@ -483,8 +483,8 @@ private slots:
             QTRY_COMPARE(net.replies.size(), 3 + retries);
         }
         QCOMPARE(retries, 3);
-        // A definite answer is final, even without lyrics.
-        for (int status : { 404, 400, 302 }) {
+        // Refused requests are final. Redirects are never followed.
+        for (int status : { 400, 302 }) {
             show(QString("/final/%1").arg(status));
             net.replies.last()->complete({}, status);
             QVERIFY(!retry->isActive());
@@ -510,6 +510,62 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(net.replies.size(), count + 1, 4000);
         net.replies.last()->complete(song);
         QCOMPARE(current(), "A");
+    }
+
+    void lyricsSearchAfterNoExactMatch()
+    {
+        Backend b;
+        TestNetwork net;
+        Lyrics lyrics(b, &net);
+        b.command("toggle");
+        b.put("cfg", QVariantMap { { "lyrics", true } });
+        b.put("position", 0LL);
+        QVariantMap media { { "artist", "Unit" }, { "title", "Test" }, { "album", "Deluxe" }, { "length", 180000000LL } };
+        auto show = [&](const QString &track) {
+            media["track"] = track;
+            b.put("media", media);
+        };
+        auto path = [&] { return net.replies.last()->request().url().path(); };
+        auto current = [&] { return b.data.value("lyrics").toMap().value("current").toString(); };
+        auto *retry = lyrics.findChild<QTimer *>("retryDeadline");
+        QVERIFY(retry);
+
+        // Listed under other albums: take the closest timed version of the same song.
+        show("/album");
+        QCOMPARE(path(), "/api/get");
+        net.replies.last()->complete({}, 404);
+        QCOMPARE(net.replies.size(), 2);
+        QCOMPARE(path(), "/api/search");
+        net.replies.last()->complete(R"([
+            {"artistName":"Unit","trackName":"Test","duration":180,"syncedLyrics":null},
+            {"artistName":"Unit","trackName":"Test","duration":182,"syncedLyrics":"[00:00]Far"},
+            {"artistName":"UNIT","trackName":"test","duration":181,"syncedLyrics":"[00:00]Near"},
+            {"artistName":"Unit","trackName":"Test","duration":240,"syncedLyrics":"[00:00]Long"},
+            {"artistName":"Other","trackName":"Test","duration":180,"syncedLyrics":"[00:00]Cover"}])");
+        QCOMPARE(current(), "Near");
+        QVERIFY(!retry->isActive());
+
+        // LRCLIB may add a missing song after the first question. Look once more, then stop.
+        show("/late");
+        QCOMPARE(current(), "");
+        net.replies.last()->complete({}, 404);
+        net.replies.last()->complete("[]");
+        QCOMPARE(net.replies.size(), 4);
+        QVERIFY(retry->isActive() && retry->interval() >= 5000);
+        retry->start(0);
+        QTRY_COMPARE(net.replies.size(), 5);
+        QCOMPARE(path(), "/api/get");
+        net.replies.last()->complete(R"({"syncedLyrics":"[00:00]Late"})");
+        QCOMPARE(current(), "Late");
+
+        show("/none");
+        net.replies.last()->complete({}, 404);
+        net.replies.last()->complete("[]");
+        retry->start(0);
+        QTRY_COMPARE(net.replies.size(), 8);
+        net.replies.last()->complete({}, 404);
+        QCOMPARE(net.replies.size(), 8);
+        QVERIFY(!retry->isActive());
     }
 
     void lrcBoundaries()

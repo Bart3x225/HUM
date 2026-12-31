@@ -33,6 +33,26 @@ QJsonObject uniqueMatch(const QJsonArray &results, const QString &artist, const 
     return match;
 }
 
+// The caller already knows there is no entry for the exact album, so the same
+// song from another release will do. Prefer the closest length.
+QJsonObject closestMatch(const QJsonArray &results, const QString &artist, const QString &title, double duration)
+{
+    QJsonObject match;
+    double best = 2.0;
+    for (const auto &entry : results) {
+        const auto candidate = entry.toObject();
+        const auto off = std::abs(candidate.value("duration").toDouble() - duration);
+        if (off > best || (off == best && !match.isEmpty())
+            || candidate.value("syncedLyrics").toString().isEmpty()
+            || candidate.value("artistName").toString().trimmed().compare(artist, Qt::CaseInsensitive)
+            || candidate.value("trackName").toString().trimmed().compare(title, Qt::CaseInsensitive))
+            continue;
+        best = off;
+        match = candidate;
+    }
+    return match;
+}
+
 QList<QPair<qint64, QString>> parseLrc(const QString &lrc)
 {
     static const QRegularExpression stamp(R"(\G\[(\d{1,3}):([0-5]\d)(?:\.(\d{1,3}))?\]\h*)");
@@ -103,6 +123,7 @@ void Lyrics::sync()
         lines.clear();
         retry.stop();
         retries = 0;
+        step = Exact;
         if (pending) {
             auto *old = pending.data();
             pending.clear();
@@ -127,7 +148,7 @@ void Lyrics::fetch(const QVariantMap &media)
         retry.start(int(quiet.remainingTime()) + 1);
         return;
     }
-    const bool search = album.isEmpty();
+    const bool search = album.isEmpty() || step == Search;
     QUrl url(search ? "https://lrclib.net/api/search" : "https://lrclib.net/api/get");
     QUrlQuery query;
     query.addQueryItem("artist_name", QUrl::toPercentEncoding(artist));
@@ -170,13 +191,24 @@ void Lyrics::fetch(const QVariantMap &media)
         const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const bool failed = reply->error() != QNetworkReply::NoError;
         if (failed || status != 200) {
-            // Other statuses, in particular 404, are the final answer for this track.
-            if (status == 408 || status == 429 || status >= 500 || (failed && (!status || status == 200)))
+            // Other statuses, except the first 404, are the final answer for this track.
+            if (status == 408 || status == 429 || status >= 500 || (failed && (!status || status == 200))) {
                 retryLater(reply->rawHeader("Retry-After").toInt());
+            } else if (status == 404 && !search && step == Exact) {
+                step = Search;
+                fetch(b.data.value("media").toMap());
+            }
             return;
         }
         const auto json = QJsonDocument::fromJson(reply->read(limit + 1));
-        const auto song = search ? uniqueMatch(json.array(), artist, title, duration) : json.object();
+        const auto song = step == Search ? closestMatch(json.array(), artist, title, duration)
+            : search ? uniqueMatch(json.array(), artist, title, duration) : json.object();
+        if (step == Search && song.isEmpty()) {
+            // LRCLIB can add a missing song shortly after it was first asked for.
+            step = Recheck;
+            retry.start(10000);
+            return;
+        }
         if (song.value("instrumental").toBool())
             return;
         lines = parseLrc(song.value("syncedLyrics").toString());
