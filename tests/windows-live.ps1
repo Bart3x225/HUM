@@ -80,8 +80,10 @@ $main.Refresh()
 "memory $([int]($main.WorkingSet64 / 1MB)) MB, CPU $([int]$main.TotalProcessorTime.TotalSeconds) s"
 
 [void](Start-Process $hum -ArgumentList "settings" -PassThru)
-Start-Sleep 5
+Start-Sleep 10
 [void](Shot "settings")
+# The worst case for an update: another settings window that is only just starting.
+[void](Start-Process $hum -ArgumentList "settings" -PassThru)
 $p = Start-Process "$env:LOCALAPPDATA\Programs\HUM\uninstall.exe" -ArgumentList "/S" -PassThru -Wait
 for ($i = 0; $i -lt 40 -and (Test-Path $hum); $i++) { Start-Sleep -Milliseconds 500 }
 Check (-not (Test-Path (Split-Path $hum))) "uninstall removes everything, even while running"

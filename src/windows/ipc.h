@@ -5,6 +5,7 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <windows.h>
+#include <tlhelp32.h>
 
 // One HUD per login session. `hum <command>` talks to it over a local pipe that
 // only the same user can open.
@@ -57,15 +58,30 @@ public:
     }
 
     // Settings run in their own process and would keep files open during an update.
-    static void closeWindows()
+    // A window may still be loading, so keep asking until every copy has gone.
+    static bool closeAll()
     {
-        EnumWindows([](HWND window, LPARAM) -> BOOL {
-            DWORD pid = 0;
-            GetWindowThreadProcessId(window, &pid);
-            if (pid != GetCurrentProcessId() && IsWindowVisible(window) && sameProgram(pid))
-                PostMessageW(window, WM_CLOSE, 0, 0);
-            return TRUE;
-        }, 0);
+        send("quit");
+        for (int i = 0; i < 50; ++i) {
+            bool others = false;
+            const auto snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            PROCESSENTRY32W entry {};
+            entry.dwSize = sizeof(entry);
+            for (bool more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry))
+                others |= entry.th32ProcessID != GetCurrentProcessId() && sameProgram(entry.th32ProcessID);
+            CloseHandle(snapshot);
+            if (!others)
+                return true;
+            EnumWindows([](HWND window, LPARAM) -> BOOL {
+                DWORD pid = 0;
+                GetWindowThreadProcessId(window, &pid);
+                if (pid != GetCurrentProcessId() && IsWindowVisible(window) && sameProgram(pid))
+                    PostMessageW(window, WM_CLOSE, 0, 0);
+                return TRUE;
+            }, 0);
+            Sleep(200);
+        }
+        return false;
     }
 
     // The mode after the command, or empty when it failed.

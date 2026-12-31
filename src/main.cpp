@@ -86,7 +86,7 @@ int main(int argc, char* argv[])
     Ipc ipc;
     if (!prefsOnly && !shot) {
         if (cmd == "quit")
-            Ipc::closeWindows();
+            return Ipc::closeAll() ? 0 : 1;
         if (!ipc.own(remote))
             return startOnly || !Ipc::send(cmd).isEmpty() ? 0 : 1;
         if (!startOnly && cmd != "toggle" && cmd != "expand")
