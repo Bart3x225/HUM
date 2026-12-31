@@ -300,6 +300,38 @@ private slots:
         QVERIFY(b.data.value("art").toMap().isEmpty());
     }
 
+    void coverColorStandsOut()
+    {
+        auto tint = [](const QImage &image) {
+            QBuffer buffer;
+            buffer.open(QIODevice::WriteOnly);
+            image.save(&buffer, "PNG");
+            return Art::decode(buffer.data()).value("tint").value<QColor>();
+        };
+        auto cover = [](QColor back, QColor subject, int size) {
+            QImage image(256, 256, QImage::Format_RGB32);
+            image.fill(back);
+            for (int y = 0; y < size; ++y)
+                for (int x = 0; x < size; ++x)
+                    image.setPixelColor(100 + x, 100 + y, subject);
+            return image;
+        };
+        // A small subject wins over black, white, grey and a muddy background.
+        for (const QColor back : {QColor("#000000"), QColor("#ffffff"), QColor("#808080"), QColor("#2d302d")}) {
+            const auto color = tint(cover(back, "#e0307a", 60));
+            QVERIFY2(qAbs(color.hslHue() - 335) < 12 && color.hslSaturationF() > 0.6, qPrintable(back.name() + color.name()));
+        }
+        // The larger of two equally vivid colors wins.
+        auto two = cover("#101010", "#e0307a", 60);
+        for (int y = 0; y < 256; ++y)
+            for (int x = 0; x < 90; ++x)
+                two.setPixelColor(x, y, "#2060e0");
+        QVERIFY(qAbs(tint(two).hslHue() - 220) < 12);
+        // A few stray pixels are noise, and a grey cover stays grey.
+        QVERIFY(tint(cover("#707070", "#e0307a", 8)).hslSaturationF() < 0.05);
+        QVERIFY(tint(cover("#000000", "#d0d0d0", 90)).hslSaturationF() < 0.05);
+    }
+
     void coverColor()
     {
         QImage source(320, 160, QImage::Format_ARGB32);

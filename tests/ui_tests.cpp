@@ -686,6 +686,23 @@ private slots:
         QCOMPARE(ui.prefs.cfg["scale"].toInt(), 160);
     }
 
+    void coverColorsTheCard()
+    {
+        Scene ui;
+        ui.populate();
+        auto *card = ui.item("card");
+        QVERIFY(card);
+        auto color = [&](const char *name) { return card->property(name).value<QColor>(); };
+        for (const QColor tint : {QColor("#be763a"), QColor("#4e49ab"), QColor("#ead031"), QColor("#5b2624")}) {
+            ui.backend.put("art", QVariantMap {{"tint", tint}});
+            QVERIFY(qAbs(color("base").hslHue() - tint.hslHue()) < 4);
+            QVERIFY(color("base").hslSaturationF() > 0.3 && color("base").lightnessF() < 0.25);
+            QVERIFY(color("accent").hslSaturationF() > 0.5 && color("accent").lightnessF() > 0.6);
+        }
+        ui.backend.put("art", QVariantMap {{"tint", QColor("#303032")}});
+        QVERIFY(color("base").hslSaturationF() < 0.1 && color("accent").hslSaturationF() < 0.1);
+    }
+
     void tilesUseTheWholeWindow()
     {
         Scene ui("Settings");

@@ -31,9 +31,14 @@ Item {
     readonly property real curve: cfg.style === "capsule" ? 32 : halo ? 18 : cfg.style === "duo" ? 16
                                 : cfg.style === "sharp" ? 0 : cfg.style === "modern" ? 11
                                 : cfg.style === "custom" ? cfg.radius : glass ? 30 : 23
+    // Keep the cover's hue instead of burying it under black or white. Nearly grey
+    // covers stay neutral: their hue is only noise.
+    readonly property color tint: art.tint || "black"
+    readonly property real chroma: Math.max(tint.r, tint.g, tint.b) - Math.min(tint.r, tint.g, tint.b)
+    readonly property bool vivid: chroma > 0.1
     readonly property color ink: colors ? colors[1] : manual ? cfg.fg : cover ? "white" : theme.foreground
-    readonly property color base: colors ? colors[0] : manual ? cfg.bg : cover ? Qt.tint(art.tint, "#b4000000") : theme.background
-    readonly property color accent: colors ? colors[2] : manual ? cfg.accent : cover ? Qt.tint(art.tint, "#77ffffff") : theme.accent
+    readonly property color base: colors ? colors[0] : manual ? cfg.bg : cover ? (vivid ? Qt.hsla(tint.hslHue, 0.32 + 0.45 * chroma, 0.2, 1) : Qt.tint(tint, "#b4000000")) : theme.background
+    readonly property color accent: colors ? colors[2] : manual ? cfg.accent : cover ? (vivid ? Qt.hsla(tint.hslHue, 0.55 + 0.4 * chroma, 0.68, 1) : Qt.tint(tint, "#77ffffff")) : theme.accent
     readonly property bool hasArt: !!art.image
     LayoutMirroring.enabled: Qt.locale(translator.language).textDirection === Qt.RightToLeft
     LayoutMirroring.childrenInherit: true

@@ -48,6 +48,60 @@ QByteArray readCover(const QString &path)
 }
 #endif
 
+// The color that stands out, not the most common one: that is usually a black,
+// white or grey background. Returns the background only for colorless covers.
+QColor coverTint(const QImage &image)
+{
+    constexpr int hues = 36;
+    struct Sum { double weight = 0, red = 0, green = 0, blue = 0; };
+    std::array<Sum, hues> wheel {};
+    std::array<int, 512> counts {};
+    int top = 0, visible = 0, vivid = 0;
+    QColor common;
+    const auto sample = image.scaled(64, 64, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    for (int y = 0; y < sample.height(); ++y) {
+        for (int x = 0; x < sample.width(); ++x) {
+            const auto color = sample.pixelColor(x, y);
+            if (color.alpha() < 128)
+                continue;
+            ++visible;
+            const int red = color.red(), green = color.green(), blue = color.blue();
+            if (int &count = counts[64 * (red / 32) + 8 * (green / 32) + blue / 32]; ++count > top) {
+                top = count;
+                common = color;
+            }
+            // Chroma ignores the false saturation of nearly black or white pixels.
+            const double chroma = (qMax(red, qMax(green, blue)) - qMin(red, qMin(green, blue))) / 255.;
+            if (chroma < 0.12)
+                continue;
+            ++vivid;
+            auto &sum = wheel[qBound(0, int(color.hueF() * hues), hues - 1)];
+            const double weight = chroma * chroma;
+            sum.weight += weight;
+            sum.red += weight * red;
+            sum.green += weight * green;
+            sum.blue += weight * blue;
+        }
+    }
+    if (vivid * 100 < visible)
+        return common; // Under 1% is compression noise, not a color.
+    // Neighboring hues belong together, also across red where the wheel wraps.
+    Sum best;
+    for (int i = 0; i < hues; ++i) {
+        Sum near;
+        for (int offset : {hues - 1, 0, 1}) {
+            const auto &sum = wheel[(i + offset) % hues];
+            near.weight += sum.weight;
+            near.red += sum.red;
+            near.green += sum.green;
+            near.blue += sum.blue;
+        }
+        if (near.weight > best.weight)
+            best = near;
+    }
+    return QColor(qRound(best.red / best.weight), qRound(best.green / best.weight), qRound(best.blue / best.weight));
+}
+
 QString png(const QImage &image)
 {
     QBuffer buffer;
@@ -234,23 +288,8 @@ QVariantMap Art::decode(const QByteArray &bytes)
     const auto image = reader.read();
     if (image.isNull())
         return {};
-    const auto sample = image.scaled(32, 32);
-    std::array<int, 512> counts {};
-    int top = 0;
-    QColor tint;
-    for (int y = 0; y < sample.height(); ++y) {
-        for (int x = 0; x < sample.width(); ++x) {
-            const auto color = sample.pixelColor(x, y);
-            if (color.alpha() < 128)
-                continue;
-            const int bin = 64 * (color.red() / 32) + 8 * (color.green() / 32) + color.blue() / 32;
-            if (++counts[bin] > top) {
-                top = counts[bin];
-                tint = color;
-            }
-        }
-    }
-    if (!top)
+    const auto tint = coverTint(image);
+    if (!tint.isValid())
         return {};
     return { { "image", png(image) }, { "tint", tint }, { "aspect", double(image.width()) / image.height() } };
 }
