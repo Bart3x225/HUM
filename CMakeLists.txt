@@ -41,7 +41,7 @@ if(WIN32)
   # Its headers also read objects through other pointer types.
   target_compile_options(hum_core PUBLIC -mcx16 -fno-strict-aliasing)
   target_compile_definitions(hum_core PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
-  target_link_libraries(hum_core PUBLIC ole32 oleaut32 uuid mmdevapi runtimeobject shell32 gdi32 dwmapi)
+  target_link_libraries(hum_core PUBLIC ole32 oleaut32 uuid mmdevapi runtimeobject shell32 gdi32 dwmapi crypt32)
   enable_language(RC)
   target_sources(hum PRIVATE share/hum.rc)
   set_target_properties(hum PROPERTIES WIN32_EXECUTABLE ON)
@@ -60,7 +60,7 @@ endif()
 
 # The tests load the real QML, so they carry the resources too.
 enable_testing()
-set(groups hum surface ui update)
+set(groups hum surface ui update spotify)
 if(WIN32)
   list(APPEND groups windows)
 else()

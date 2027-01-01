@@ -11,6 +11,8 @@ Item {
     readonly property bool volumeAvailable: hud.media.volume >= 0
     readonly property real lengthUs: hud.media.length || 0
     readonly property real positionUs: backend.s.position ?? -1
+    // A seventh button fits when all of them move closer.
+    readonly property bool spotify: !!backend.s.spotify?.connected || !!backend.s.browse
     readonly property bool adjusting: scrub.active || volume.active
     function clock(us: real): string {
         if (us < 0 || !lengthUs) return "–:––"
@@ -35,7 +37,7 @@ Item {
         readonly property color pigment: primary && enabled
             ? (controls.hud.accent.hslLightness > 0.56 ? "#111116" : "white") : controls.hud.ink
         objectName: cmd
-        width: 42
+        width: controls.spotify ? 36 : 42
         height: 36
         focusPolicy: Qt.NoFocus
         hoverEnabled: true
@@ -102,13 +104,22 @@ Item {
         }
     }
     Rectangle {
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: controls.LayoutMirroring.enabled ? 320 - at : at
+        readonly property int at: controls.spotify ? 142 : 160
         y: 9; width: 1; height: 18
         color: Qt.alpha(controls.hud.ink, 0.16)
     }
     Row {
         anchors.right: parent.right
         anchors.rightMargin: 20
+        Key {
+            cmd: "browse"; text: qsTr("Playlists")
+            visible: controls.spotify
+            highlighted: !!backend.s.browse
+            Accessible.checkable: true
+            Accessible.checked: highlighted
+            path: "M3 5H13 M3 9.5H13 M3 14H8 M16 8V15 M16 8L18 9 M16 15A2 2 0 1 1 12 15A2 2 0 1 1 16 15"
+        }
         Key {
             cmd: "screen"; text: qsTr("Next screen")
             path: "M4 3H16Q18 3 18 5V12Q18 14 16 14H4Q2 14 2 12V5Q2 3 4 3Z M10 14V17 M6.5 17H13.5"

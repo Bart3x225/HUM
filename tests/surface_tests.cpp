@@ -211,6 +211,30 @@ private slots:
         QCOMPARE(w.size(), QSize(300, 216));
     }
 
+    void playlistsTakeInput()
+    {
+        QTemporaryDir d;
+        QQuickWindow w;
+        Backend b;
+        Surface surf(w, b, d.filePath("position.ini"));
+        b.command("browse"); // Nothing to open while hidden.
+        QVERIFY(!b.data["browse"].toBool());
+        b.command("expand");
+        b.command("browse");
+        QCOMPARE(w.size(), QSize(400, 456));
+        QCOMPARE(surf.region, QRect(40, 40, 320, 376));
+        // At the bottom edge the card moves up for the list and returns afterwards.
+        b.command("browse");
+        b.moveBy(0, 10000, true);
+        const auto at = w.position();
+        b.command("browse");
+        QCOMPARE(w.position(), at - QPoint(0, 232));
+        b.command("expand");
+        QVERIFY(surf.region.isEmpty());
+        QCOMPARE(w.position(), at);
+        QCOMPARE(w.size(), QSize(400, 224));
+    }
+
     void scaledCardAndDrag()
     {
         QTemporaryDir d;

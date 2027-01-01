@@ -61,6 +61,21 @@ Both commands can start HUM. **The shortcuts require a one-time setup:**
 
 Drag the expanded card by its header. The monitor icon moves it to the next screen. The upper slider seeks through the track; the lower one changes only the player's volume. Click the tray icon to toggle the card, or right-click for settings and quit. Hiding the card keeps the tray icon available.
 
+## Spotify playlists
+
+With Spotify connected, the expanded card gets a list button. It opens your playlists: pick one, then click a song, or use the round button to play the whole list. Everything works with the mouse, so your game keeps the keyboard.
+
+Spotify only lets individual developers serve a handful of people, so each HUM user connects through their own free Spotify app. You need Spotify Premium.
+
+1. Open **Settings → Spotify** and click **Open Spotify's page**. Create an app there, select **Web API** and add `http://127.0.0.1:8898/callback` as its Redirect URI.
+2. Copy the app's **Client ID**, paste it into HUM and click **Connect**. Do not enter the Client Secret anywhere; HUM does not need it.
+3. Approve HUM in your browser. Keep the settings window open until it says **Connected**.
+
+- Spotify must be open on some device. If nothing is playing, HUM prefers the Spotify on this computer.
+- Spotify does not share the songs of playlists it made itself. HUM can still try to play them as a whole.
+- Spotify asks you to connect again every six months.
+- HUM asks Spotify for your playlists only when you open the list. The sign-in is kept in `~/.local/state/hum/spotify.json`, readable only by you; on Windows it is also encrypted for your account. **Disconnect** deletes it from HUM. To withdraw access completely, remove the app in your Spotify account as well.
+
 ## Updates
 
 HUM asks GitHub for a new release once a day and downloads it in the background. It installs only when you choose **Update** in the tray menu or in **Settings → Updates**, then starts again in the same place. Every download is checked against the SHA-256 published by GitHub.
@@ -84,7 +99,7 @@ Open `hum settings` to preview changes. The default card is Rounded at 80% opaci
 - **Follow the active app** (Hyprland and Windows, off by default) moves the card to the monitor you are using. Drag the card while an app is focused to choose its spot there; HUM returns to it whenever you come back. An app without a spot uses the last one on that monitor. The card never moves while the pointer is over it in hover mode. App names and positions stay in `~/.local/state/hum/position.ini`.
 - **Player font** lists installed Latin fonts, preferring JetBrains Mono or its Nerd Font variant when available. The **Window size** slider stays right below the preview as you scroll. It scales the card and its pointer area together (75–160%). Shared letters move between track titles and artist names; disable **Motion** for instant changes.
 - **Hide when idle** hides the card after five minutes without MPRIS playback. Set the delay to 1–60 minutes or disable it. Resuming playback restores the compact card, unless you hid it manually.
-- **Synced lyrics** is off by default. When enabled, HUM sends the visible track's title, artist, album and duration to [LRCLIB](https://lrclib.net/docs) over HTTPS. This is separate from artwork permission and needs no Spotify account access. The compact card shows the current line; expand it for the surrounding lines. If no timed match is available, the card keeps its normal layout.
+- **Synced lyrics** is off by default. When enabled, HUM sends the visible track's title, artist, album and duration to [LRCLIB](https://lrclib.net/docs) over HTTPS. This is separate from artwork permission and does not use your Spotify account. The compact card shows the current line; expand it for the surrounding lines. If no timed match is available, the card keeps its normal layout.
 
 - **Spectrum sensitivity** changes bar height, not audio volume (50–300%, default 175%).
 - **Pulse bands** selects which bars trigger the card's pulse and glow. Choose **Bass** (bands 1–2, the default), **All**, **None** or individual bars. Hover over a bar to see its frequency range.

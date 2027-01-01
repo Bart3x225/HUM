@@ -34,6 +34,8 @@ void Backend::put(QString k, QVariant v)
     if (data.value(k) == v)
         return;
     data.insert(k, v);
+    if (k == "mode" && v != "pinned" && v != "hover")
+        data["browse"] = false;
     if (k == "cfg" || k == "media" || k == "mode") syncIdle();
     emit changed();
 }
@@ -43,7 +45,11 @@ void Backend::command(QString c)
     auto m = data.value("mode").toString();
     if (c == "toggle")
         m = m == "hidden" ? "compact" : "hidden";
-    else if (c == "expand")
+    else if (c == "browse") {
+        if (m == "pinned" || m == "hover")
+            put("browse", !data.value("browse").toBool());
+        return;
+    } else if (c == "expand")
         m = m == "pinned" ? "compact" : "pinned";
     else if (c == "safe" || c == "toggleSafe") {
         // Keep `hum safe` idempotent for game launchers. Only the UI toggles.
@@ -51,6 +57,7 @@ void Backend::command(QString c)
         const bool safe = c == "safe" || !wasSafe;
         data["safe"] = safe;
         data["hover"] = !safe && data.value("cfg").toMap().value("hover").toBool();
+        data["browse"] = false;
         if (m != "hidden")
             data["mode"] = "compact";
         if (wasSafe != safe)

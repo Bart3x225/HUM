@@ -425,6 +425,143 @@ private slots:
         QCOMPARE(actions.size(), 0);
     }
 
+    void playlistsOnTheCard()
+    {
+        Scene ui;
+        QVERIFY(ui.window);
+        ui.populate();
+        ui.backend.command("expand");
+        ui.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        auto *card = ui.item("card");
+        QTRY_VERIFY(ui.item("play")->isEnabled());
+        QVERIFY(!ui.item("browse")->isVisible());
+        ui.backend.put("spotify", QVariantMap {{"connected", true}});
+        QVERIFY(ui.item("browse")->isVisible());
+        QTest::qWait(50); // The row moves its buttons with the next frame.
+        // All seven buttons stay apart and on the card.
+        qreal right = 0;
+        for (auto name : {"prev", "play", "next", "browse", "screen", "settings", "safe"}) {
+            auto *key = ui.item(name);
+            const auto box = key->mapRectToItem(card, key->boundingRect());
+            QVERIFY2(box.left() >= right && box.right() <= card->width(), name);
+            right = box.right();
+        }
+        QSignalSpy asked(&ui.backend.library, &Library::asked);
+        ui.click("browse");
+        QVERIFY(ui.backend.data["browse"].toBool());
+        QTRY_COMPARE(card->height(), 376.0);
+        ui.backend.library.report(true);
+        QCOMPARE(ui.item("libraryNotice")->property("text").toString(), "Loading…");
+        QList<Library::Row> rows;
+        for (int i = 0; i < 50; ++i)
+            rows << Library::Row {QString::number(i), i ? QString("Playlist %1").arg(i) : "Late night drive", "Bart", i};
+        ui.backend.library.append(rows, 50, true);
+        ui.backend.library.report(false);
+        QVERIFY(!ui.item("libraryNotice")->isVisible());
+        QVERIFY(!ui.item("libraryBack")->isVisible());
+        auto *view = ui.item("libraryList");
+        QVERIFY(view);
+        // The view owns its rows, so findChild does not see them.
+        auto press = [&](const QString &name) {
+            QQuickItem *row = nullptr;
+            auto find = [&] {
+                for (auto *i : view->property("contentItem").value<QQuickItem *>()->childItems())
+                    if (i->objectName() == name && i->isVisible())
+                        row = i;
+                return row != nullptr;
+            };
+            QTRY_VERIFY2(find(), qPrintable(name));
+            QTest::mouseClick(ui.window, Qt::LeftButton, Qt::NoModifier, row->mapToScene(row->boundingRect().center()).toPoint());
+        };
+        ui.capture("playlists");
+        QVERIFY(asked.isEmpty());
+        press("song2");
+        QCOMPARE(asked.size(), 1);
+        QCOMPARE(asked.takeFirst(), QVariantList({"open", 2, QString()}));
+        // The wheel works without keyboard focus, and the end of the list asks for more.
+        const auto middle = view->mapToScene(view->boundingRect().center());
+        for (int i = 0; i < 60 && asked.isEmpty(); ++i) {
+            QWheelEvent wheel(middle, ui.window->mapToGlobal(middle), {}, {0, -480}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(ui.window, &wheel);
+            QTest::qWait(15);
+        }
+        QTRY_COMPARE(asked.size(), 1);
+        QCOMPARE(asked.takeFirst().first().toString(), "more");
+        ui.backend.library.show({"p", "Late night drive with a very long name that cannot fit", {{"1", "Night Crossing", "Low Tide, Nova Pier", 0},
+            {"2", "<b>Glass</b> Harbor", "Nova Pier", 1}, {"3", "Paper Lanterns", "Mild Fever", 2}}, 3, false});
+        QTRY_VERIFY(ui.item("libraryBack")->isVisible());
+        QTest::qWait(50);
+        ui.capture("songs");
+        press("song1");
+        QCOMPARE(asked.takeFirst(), QVariantList({"play", 1, QString()}));
+        ui.click("libraryPlay");
+        QCOMPARE(asked.takeFirst(), QVariantList({"play", -1, QString()}));
+        ui.backend.library.report(false, "device");
+        QVERIFY(ui.item("libraryNotice")->isVisible());
+        ui.capture("songs-error");
+        QVERIFY(view->mapRectToScene(view->boundingRect()).bottom() <= ui.item("libraryNotice")->mapToScene({}).y());
+        ui.click("libraryBack");
+        QCOMPARE(asked.takeFirst().first().toString(), "back");
+        ui.backend.library.show({"p", "Made by Spotify", {}, 0, false});
+        ui.backend.library.report(false, "hidden");
+        ui.capture("songs-hidden");
+        // Larger cards, lyrics and every shape keep the list inside.
+        auto cfg = ui.prefs.cfg;
+        cfg["lyrics"] = true;
+        cfg["motion"] = false;
+        ui.backend.put("lyrics", QVariantMap {{"index", 0}, {"current", "A line"}});
+        for (auto scale : {75, 160}) {
+            cfg["scale"] = scale;
+            QVERIFY(ui.prefs.save(cfg));
+            QTRY_COMPARE(card->height(), 440.0);
+            QVERIFY(QRectF(QPointF(), ui.window->size()).contains(card->mapRectToScene(card->boundingRect())));
+            auto *shelf = ui.item("playlists");
+            QVERIFY(shelf->isVisible() && shelf->y() + shelf->height() <= card->height());
+        }
+        ui.backend.command("safe");
+        QVERIFY(!ui.backend.data["browse"].toBool());
+        QTRY_COMPARE(card->height(), 88.0);
+        QVERIFY(!ui.item("playlists")->isVisible());
+        ui.backend.command("expand");
+        QTRY_COMPARE(card->height(), 208.0);
+    }
+
+    void spotifySettings()
+    {
+        Scene ui("Settings");
+        QVERIFY(ui.window && QTest::qWaitForWindowExposed(ui.window));
+        ui.window->resize(1582, 1300);
+        QTest::qWait(60);
+        QSignalSpy asked(&ui.backend.library, &Library::asked);
+        auto *button = ui.item("spotifyButton");
+        auto *field = ui.item("spotifyClient");
+        QVERIFY(button && field);
+        QVERIFY(!button->isEnabled());
+        ui.backend.put("spotify", QVariantMap {{"connected", false}, {"redirect", "http://127.0.0.1:8898/callback"}});
+        QCOMPARE(ui.item("spotifyRedirect")->property("text").toString(), "http://127.0.0.1:8898/callback");
+        ui.capture("spotify-off");
+        ui.click("spotifyClient");
+        for (char c : QByteArray("abc123"))
+            QTest::keyClick(ui.window, c);
+        ui.click("spotifyButton");
+        QCOMPARE(asked.takeFirst(), QVariantList({"connect", -1, "abc123"}));
+        ui.backend.put("spotify", QVariantMap {{"error", "client"}, {"client", "abc123"}});
+        QVERIFY(ui.item("spotifyError")->isVisible());
+        ui.language("pl");
+        ui.capture("spotify-error-pl");
+        ui.backend.put("spotify", QVariantMap {{"phase", "waiting"}});
+        QVERIFY(!field->isVisible() && !ui.item("spotifyError")->isVisible());
+        QTest::qWait(50);
+        ui.click("spotifyButton");
+        QCOMPARE(asked.takeFirst().first().toString(), "cancel");
+        ui.backend.put("spotify", QVariantMap {{"connected", true}});
+        QTest::qWait(50);
+        ui.capture("spotify-on-pl");
+        ui.click("spotifyButton");
+        QCOMPARE(asked.takeFirst().first().toString(), "disconnect");
+    }
+
     void safeButtonRoundTrip()
     {
         Scene ui;
@@ -712,7 +849,7 @@ private slots:
             while (i && !i->property("slot").isValid()) i = i->parentItem();
             return i ? i->mapRectToScene(i->boundingRect()) : QRectF();
         };
-        const QStringList all {"styleBox", "glow", "sparks", "sensitivity", "follow", "web", "toggleKey", "updates"};
+        const QStringList all {"styleBox", "glow", "sparks", "sensitivity", "follow", "web", "toggleKey", "updates", "spotifyButton"};
         ui.language("pl");
         for (int width : {1582, 1120, 760, 360}) {
             ui.window->resize(width, 856);

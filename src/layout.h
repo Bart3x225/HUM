@@ -16,11 +16,13 @@ struct HudLayout {
     int percent = 100;
     bool lyrics = false; // Room is reserved as long as lyrics are enabled.
     bool words = lyrics; // A line is on the card right now.
+    bool browse = false; // The playlists are open below the controls.
+    static constexpr int shelf = 232;
 
     qreal scale() const { return percent / 100.0; }
     int compactHeight() const { return words ? 88 : 64; }
-    int expandedHeight() const { return words ? 208 : 144; }
-    int roomHeight(bool expanded) const { return expanded ? (lyrics ? 208 : 144) : (lyrics ? 88 : 64); }
+    int expandedHeight() const { return (words ? 208 : 144) + (browse ? shelf : 0); }
+    int roomHeight(bool expanded) const { return expanded ? (lyrics ? 208 : 144) + (browse ? shelf : 0) : (lyrics ? 88 : 64); }
     QSize size() const { return QSize(320 + 2 * edge, roomHeight(true) + 2 * edge) * scale(); }
     QSize buffer() const
     {

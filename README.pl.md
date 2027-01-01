@@ -53,6 +53,21 @@ Na Omarchy skopiuj blok z [share/hum-bindings.lua](share/hum-bindings.lua) do `~
 
 W rozwiniętym widoku przeciągnij nagłówek, aby przesunąć kartę. Ikona monitora przenosi ją na kolejny ekran. Górny pasek pokazuje czas utworu i pozwala przewijać, dolny zmienia głośność odtwarzacza, nie całego systemu. Funkcje zależą od obsługi MPRIS przez odtwarzacz. **Czułość słupków** (50–300%, domyślnie 175%) zmienia tylko wizualizację, nie głośność muzyki.
 
+## Playlisty ze Spotify
+
+Po połączeniu ze Spotify na rozwiniętej karcie pojawia się przycisk listy. Otwiera Twoje playlisty: wybierz jedną i kliknij piosenkę albo włącz całość okrągłym przyciskiem. Wszystko działa myszką, więc klawiatura zostaje w grze.
+
+Spotify pozwala prywatnym twórcom obsłużyć tylko kilka osób, dlatego każdy łączy HUM przez własną, darmową aplikację Spotify. Potrzebujesz Spotify Premium.
+
+1. Otwórz **Ustawienia → Spotify** i kliknij **Otwórz stronę Spotify**. Utwórz tam aplikację, zaznacz **Web API** i dodaj `http://127.0.0.1:8898/callback` jako Redirect URI.
+2. Skopiuj **Client ID** aplikacji, wklej go w HUM i kliknij **Połącz**. Nigdzie nie wpisuj Client Secret, HUM go nie potrzebuje.
+3. Zatwierdź HUM w przeglądarce. Nie zamykaj okna ustawień, dopóki nie pojawi się **Połączono**.
+
+- Spotify musi być otwarte na jakimś urządzeniu. Jeśli nic nie gra, HUM wybiera najpierw Spotify na tym komputerze.
+- Spotify nie udostępnia listy piosenek z playlist, które samo tworzy. HUM może spróbować włączyć je w całości.
+- Co sześć miesięcy Spotify wymaga ponownego połączenia.
+- HUM pobiera playlisty dopiero po otwarciu listy. Dane logowania są w `~/.local/state/hum/spotify.json` i może je odczytać tylko Twoje konto, a na Windowsie są też zaszyfrowane. **Rozłącz** usuwa je z HUM. Aby całkiem cofnąć dostęp, usuń też aplikację na swoim koncie Spotify.
+
 ## Aktualizacje
 
 HUM raz dziennie pyta GitHuba o nowe wydanie i pobiera je w tle. Instaluje je dopiero, gdy wybierzesz **Aktualizuj** w menu zasobnika lub w **Ustawienia → Aktualizacje**, a potem uruchamia się w tym samym miejscu. Każdy plik jest porównywany z sumą SHA-256 podaną przez GitHuba.

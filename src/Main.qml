@@ -20,7 +20,16 @@ ApplicationWindow {
     property real words: showLyrics ? 1 : 0
     Behavior on words { NumberAnimation { duration: card.motion ? 280 : 0; easing.type: Easing.InOutCubic } }
     readonly property real compactHeight: 64 + 24 * words
-    readonly property real expandedHeight: 144 + 64 * words
+    readonly property bool browsing: !!s.browse
+    // Opens gradually. Closing is instant, as the native buffer shrinks right away.
+    property real shelf: 0
+    onBrowsingChanged: {
+        grow.stop()
+        if (browsing && card.motion) grow.start()
+        else shelf = browsing ? 232 : 0
+    }
+    NumberAnimation { id: grow; target: win; property: "shelf"; to: 232; duration: 185; easing.type: Easing.OutCubic }
+    readonly property real expandedHeight: 144 + 64 * words + shelf
     Material.theme: theme.light ? Material.Light : Material.Dark
     Material.background: card.base
     Material.foreground: card.ink
@@ -42,7 +51,7 @@ ApplicationWindow {
         id: content
         objectName: "hudContent"
         width: 320 + 2 * win.room
-        height: (win.s.cfg.lyrics === true ? 208 : 144) + 2 * win.room
+        height: (win.s.cfg.lyrics === true ? 208 : 144) + (win.browsing ? 232 : 0) + 2 * win.room
         transformOrigin: Item.TopLeft
         scale: win.hudScale
 
@@ -85,6 +94,15 @@ ApplicationWindow {
                 enabled: win.openPanel && visible && opacity > 0.9
                 visible: fits && opacity > 0
                 Behavior on opacity { NumberAnimation { duration: card.motion ? 90 : 0 } }
+            }
+            Playlists {
+                objectName: "playlists"
+                hud: card
+                y: controls.y + 78
+                width: card.width
+                height: Math.max(0, card.height - y - 12)
+                visible: win.browsing && controls.visible && height > 0
+                enabled: controls.enabled
             }
 
             Behavior on reveal { NumberAnimation { duration: card.motion ? 185 : 0; easing.type: Easing.OutCubic } }

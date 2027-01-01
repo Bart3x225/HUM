@@ -16,6 +16,7 @@
 #include "lyrics.h"
 #include "prefs.h"
 #include "remote.h"
+#include "spotify.h"
 #include "surface.h"
 #include "theme.h"
 #include "translator.h"
@@ -186,6 +187,8 @@ static int run(int argc, char* argv[])
     std::unique_ptr<Art> art;
     std::unique_ptr<Players> players;
     std::unique_ptr<Audio> audio;
+    std::unique_ptr<Spotify> spotify;
+    std::unique_ptr<SpotifyLogin> spotifyLogin;
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
@@ -223,6 +226,7 @@ static int run(int argc, char* argv[])
             auto *lyrics = new Lyrics(backend);
             lyrics->setParent(&backend);
             audio = std::make_unique<Audio>(backend);
+            spotify = std::make_unique<Spotify>(backend, dir + "/spotify.json");
             QObject::connect(&backend, &Backend::action, &app, [](QString c) {
                 if (c == "settings" && !QProcess::startDetached(QCoreApplication::applicationFilePath(), { "settings" }))
                     qWarning() << "HUM: cannot start settings";
@@ -257,6 +261,7 @@ static int run(int argc, char* argv[])
         }
     }
     if (prefsOnly && !shot) {
+        spotifyLogin = std::make_unique<SpotifyLogin>(backend, state + "/hum/spotify.json");
         // The running HUD downloads and installs; this window shows how far it is.
         auto *poll = new QTimer(&app);
         auto refresh = [&backend, dir = state + "/hum"] {

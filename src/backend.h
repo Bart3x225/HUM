@@ -1,5 +1,6 @@
 #pragma once
 
+#include "library.h"
 #include <QByteArray>
 #include <QObject>
 #include <QTimer>
@@ -9,11 +10,14 @@
 class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantMap s READ state NOTIFY changed)
+    Q_PROPERTY(Library *library READ songs CONSTANT)
 public:
     explicit Backend(QObject *parent = nullptr);
     QVariantMap data { { "mode", "hidden" }, { "safe", false }, { "hover", false }, { "cfg", QVariantMap { } },
         { "frame", QVariantMap { } }, { "media", QVariantMap { } }, { "art", QVariantMap { } },
         { "audioError", false }, { "configError", false }, { "controlError", false }, { "offset", 0 }, { "logo", QString() } };
+    Library library;
+    Library *songs() { return &library; }
     // Cover bytes for a "memory:" art URL. Kept out of the state sent to QML.
     QByteArray cover;
     QVariantMap state() const { return data; }

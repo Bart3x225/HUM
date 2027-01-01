@@ -25,7 +25,8 @@ static HudLayout hudLayout(const QVariantMap &state)
     const auto cfg = state.value("cfg").toMap();
     const int percent = qBound(75, cfg.value("scale", 100).toInt(), 160);
     const bool lyrics = cfg.value("lyrics").toBool();
-    return {percent, lyrics, lyrics && state.value("lyrics").toMap().value("index", -1).toInt() >= 0};
+    return {percent, lyrics, lyrics && state.value("lyrics").toMap().value("index", -1).toInt() >= 0,
+        state.value("browse").toBool()};
 }
 
 #ifndef Q_OS_WIN

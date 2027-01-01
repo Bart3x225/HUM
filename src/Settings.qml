@@ -204,6 +204,25 @@ ApplicationWindow {
             antialiasing: true
         }
     }
+    component PlainField: TextField {
+        id: plain
+        required property string label
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        implicitHeight: 38
+        leftPadding: 12; rightPadding: 12; topPadding: 0; bottomPadding: 0
+        font { family: "Noto Sans"; pixelSize: 13 }
+        color: win.ink
+        Accessible.name: label
+        selectByMouse: true
+        LayoutMirroring.enabled: false
+        background: Rectangle {
+            color: win.field
+            border.color: plain.activeFocus ? theme.accent : win.rule
+            radius: Math.max(12, theme.radius)
+            antialiasing: true
+        }
+    }
     component ColorField: TextField {
         id: hex
         required property string label
@@ -452,12 +471,12 @@ ApplicationWindow {
                 readonly property real columnWidth: (width - gutter - gap * (columns - 1)) / columns
                 // Fixed places per column count: opening an option never reshuffles tiles.
                 readonly property var plan: [
-                    [[0, 1, 2, 3, 4, 5, 6, 7]],
-                    [[0, 3, 6, 7], [1, 2, 4, 5]],
-                    [[0, 4], [1, 2, 6], [3, 5, 7]],
-                    [[0, 6], [1, 2], [3, 5], [4, 7]]
+                    [[0, 1, 2, 3, 4, 5, 8, 6, 7]],
+                    [[0, 3, 6, 7], [1, 2, 4, 5, 8]],
+                    [[0, 4, 8], [1, 2, 6], [3, 5, 7]],
+                    [[0, 6], [1, 2], [3, 5, 8], [4, 7]]
                 ][columns - 1]
-                readonly property var tiles: [lookTile, glowTile, particleTile, soundTile, behaviourTile, onlineTile, keysTile, updatesTile]
+                readonly property var tiles: [lookTile, glowTile, particleTile, soundTile, behaviourTile, onlineTile, keysTile, updatesTile, spotifyTile]
                 function above(slot: int, column: int): real {
                     let y = 0
                     for (const other of plan[column] || []) {
@@ -734,6 +753,88 @@ ApplicationWindow {
                         text: qsTr("Allow HTTPS artwork")
                         detail: qsTr("Fetch covers from addresses supplied by the player.")
                         checked: win.initial.https
+                    }
+                }
+                Tile {
+                    id: spotifyTile; slot: 8; title: "Spotify"
+                    readonly property var link: backend.s.spotify || ({})
+                    readonly property bool waiting: link.phase === "waiting"
+                    Caption {
+                        objectName: "spotifyStatus"
+                        Layout.fillWidth: true
+                        text: spotifyTile.link.connected ? qsTr("Connected. The list button on the expanded card opens your playlists.")
+                            : spotifyTile.waiting ? qsTr("Approve HUM in your browser and keep this window open.")
+                            : qsTr("Choose playlists and songs on the card. Needs Spotify Premium and your own free Spotify app.")
+                    }
+                    ColumnLayout {
+                        visible: !spotifyTile.link.connected && !spotifyTile.waiting
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Caption {
+                            Layout.fillWidth: true
+                            color: win.ink
+                            text: qsTr("1. Create an app on Spotify's page. Select Web API and use this Redirect URI:")
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            PlainField {
+                                id: redirectField; objectName: "spotifyRedirect"
+                                label: "Redirect URI"
+                                readOnly: true
+                                text: spotifyTile.link.redirect || ""
+                            }
+                            ActionButton {
+                                objectName: "spotifyCopy"
+                                text: qsTr("Copy")
+                                onClicked: { redirectField.selectAll(); redirectField.copy() }
+                            }
+                        }
+                        ActionButton {
+                            text: qsTr("Open Spotify's page")
+                            onClicked: Qt.openUrlExternally("https://developer.spotify.com/dashboard/create")
+                        }
+                        Caption {
+                            Layout.fillWidth: true
+                            color: win.ink
+                            text: qsTr("2. Paste the Client ID of that app:")
+                        }
+                        PlainField {
+                            id: clientField; objectName: "spotifyClient"
+                            label: "Client ID"
+                            maximumLength: 64
+                            onAccepted: if (connectButton.enabled) connectButton.clicked()
+                            // Typing would break a plain binding, and the value only matters once.
+                            Component.onCompleted: text = spotifyTile.link.client || ""
+                            Connections {
+                                target: spotifyTile
+                                function onLinkChanged() { if (!clientField.text && !clientField.activeFocus) clientField.text = spotifyTile.link.client || "" }
+                            }
+                        }
+                    }
+                    Caption {
+                        objectName: "spotifyError"
+                        Layout.fillWidth: true
+                        visible: !!text
+                        color: theme.colors.red
+                        text: ({
+                            client: qsTr("A Client ID has 32 characters: digits and letters a–f."),
+                            denied: qsTr("Spotify was not connected."),
+                            timeout: qsTr("The sign-in took too long. Try again."),
+                            refused: qsTr("Spotify refused. Check your app on its developer page."),
+                            network: qsTr("No connection to Spotify."),
+                            browser: qsTr("Could not open the browser."),
+                            port: qsTr("HUM could not wait for Spotify's answer."),
+                            save: qsTr("Could not save. Check file permissions.")
+                        })[spotifyTile.link.error] || ""
+                    }
+                    ActionButton {
+                        id: connectButton; objectName: "spotifyButton"
+                        primary: !spotifyTile.link.connected && !spotifyTile.waiting
+                        enabled: !primary || !!clientField.text.trim()
+                        opacity: enabled ? 1 : 0.5
+                        text: spotifyTile.link.connected ? qsTr("Disconnect") : spotifyTile.waiting ? qsTr("Cancel") : qsTr("Connect")
+                        onClicked: backend.library.ask(spotifyTile.link.connected ? "disconnect" : spotifyTile.waiting ? "cancel" : "connect", -1, clientField.text)
                     }
                 }
                 Tile {
