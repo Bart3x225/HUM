@@ -1,6 +1,6 @@
 # HUM — Heads Up Music
 
-[English](README.md) · **Polski**
+[English](README.md) · **Polski** · [Strona i demo](https://bartserver.eu/HUM/)
 
 ![HUM w trybie rozwiniętym, przykładowe dane z testu UI](docs/hum.png)
 
