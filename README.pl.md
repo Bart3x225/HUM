@@ -87,7 +87,7 @@ Spotify pozwala prywatnym twórcom obsłużyć tylko kilka osób, dlatego każdy
 
 HUM raz dziennie pyta GitHuba o nowe wydanie i pobiera je w tle. Instaluje je dopiero, gdy wybierzesz **Aktualizuj** w menu zasobnika lub w **Ustawienia → Aktualizacje**, a potem uruchamia się w tym samym miejscu. Każdy plik jest porównywany z sumą SHA-256 podaną przez GitHuba.
 
-- **Linux:** HUM najpierw sprawdza, czy nowa wersja uruchamia się w Twoim systemie. Jeśli nie, zostawia obecną wersję i otwiera stronę wydania. Działa to dla programu zainstalowanego w katalogu domowym. 
+- **Linux:** HUM najpierw sprawdza, czy nowa wersja uruchamia się w Twoim systemie. Jeśli nie, zostawia obecną wersję i otwiera stronę wydania. Działa to dla programu zainstalowanego w katalogu domowym.
 - **Windows:** działa dla wersji z instalatora. Wersja przenośna tylko informuje o nowym wydaniu.
 - Wyłącz **Pobieraj aktualizacje**, aby zatrzymać codzienne zapytanie. GitHub widzi Twój adres IP i wersję HUM.
 
