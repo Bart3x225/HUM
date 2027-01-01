@@ -36,6 +36,10 @@ Updater::Target Updater::target()
     // Leave packages to their manager and developer builds to their developer.
     const bool own = program.startsWith(QDir::homePath() + '/') && QFileInfo(folder.path()).isWritable()
         && !folder.exists("CMakeCache.txt");
+    // The download for every distribution brings its libraries and its installer.
+    const auto installer = folder.filePath("install.sh");
+    if (QFile::exists(installer))
+        return {own ? program : QString(), "HUM-linux-x86_64.tar.gz", installer};
     return {own ? program : QString(), "HUM-linux-x86_64"};
 #endif
 }
@@ -45,9 +49,11 @@ Updater::Updater(Backend &owner, const QString &directory, const Target &target,
 {
     // The files of an update that is now running are no longer needed.
     const auto last = stored(dir).value("version").toString();
-    if (QVersionNumber::fromString(last) <= QVersionNumber::fromString(HUM_VERSION))
+    if (QVersionNumber::fromString(last) <= QVersionNumber::fromString(HUM_VERSION)) {
         QDir(dir + "/update").removeRecursively();
-    else // Ask again instead of trusting an old download.
+        if (!goal.installer.isEmpty() && !goal.program.isEmpty())
+            QDir(QFileInfo(goal.program).path() + ".old").removeRecursively();
+    } else // Ask again instead of trusting an old download.
         QSettings(ini(dir), QSettings::IniFormat).remove("checked");
     publish("none");
     daily.setObjectName("updateDeadline");
@@ -248,6 +254,19 @@ void Updater::install()
     if (!setup.startDetached())
         publish("page", version, page);
 #else
+    if (!goal.installer.isEmpty()) {
+        // It tries the new version first and keeps the old one if that does not start.
+        QProcess setup;
+        setup.start("/bin/sh", {goal.installer, "--update", file()});
+        if (setup.waitForFinished(60000) && setup.exitStatus() == QProcess::NormalExit && !setup.exitCode()) {
+            emit restart();
+        } else {
+            setup.kill();
+            setup.waitForFinished(1000);
+            publish("page", version, page);
+        }
+        return;
+    }
     QFile::setPermissions(file(), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     // A build for newer system libraries does not even start. Keep the old one then.
     QProcess trial;

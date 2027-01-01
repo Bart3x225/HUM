@@ -1,4 +1,5 @@
 #include "translator.h"
+#include "theme.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -138,9 +139,7 @@ void Translator::reload() {
 
     // Catalogs are compiled in, so only a different language needs a reload.
     const QString language = !m_choice.isEmpty() ? m_choice
-#ifdef Q_OS_WIN
-        : !QFileInfo::exists(m_languageFile) ? QLocale::system().name().section('_', 0, 0)
-#endif
+        : !QFileInfo::exists(m_languageFile) && !Theme::omarchy() ? QLocale(QLocale::system().uiLanguages().value(0)).name().section('_', 0, 0).replace("C", "en")
         : readLanguage(m_languageFile);
     if (language == this->language())
         return;

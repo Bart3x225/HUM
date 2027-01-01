@@ -8,7 +8,24 @@ HUM is a music overlay for Linux and Windows. The compact card shows the current
 
 **For games:** turn **Expand on hover** off (it is on by default). The compact card lets clicks pass through and does not request keyboard focus. Click **Safe mode** to collapse the panel and temporarily block hover. To turn it off, press `Super+Shift+M` and click the same button (now a shield), or uncheck **Safe mode** in the tray menu. This restores your saved hover preference. `hum safe` always enables safe mode, even when called twice.
 
-## Build and install on Arch Linux or Omarchy
+## Linux
+
+```bash
+curl -fsSL https://github.com/Bart3x225/HUM/releases/latest/download/install.sh | sh
+```
+
+This installs HUM for your user, with no compiling. It adds HUM to the app menu and starts it at login; the card stays hidden until you play something. To remove it, run `~/.local/lib/hum/install.sh --uninstall`.
+
+- **Systems:** 64-bit PCs (x86_64) with glibc 2.35 or newer. Tested on Ubuntu 22.04, 24.04 and 26.04, Debian 12 and 13, Fedora, openSUSE Tumbleweed and Arch. Systems based on them, such as Linux Mint 21 or newer, should work too. Alpine, NixOS and ARM need a build from source.
+- **Password:** the script asks for it only if `pactl` and `parec` are missing. They feed the sound bars, and HUM works without them.
+- **Options:** add `-s -- --no-autostart` after `sh` to skip starting at login.
+- **Display:** Wayland with the layer-shell protocol, or X11 with the Shape extension. On GNOME, which has no layer shell, HUM runs through XWayland by itself. Games that bypass the compositor may hide the overlay.
+- **Audio:** HUM uses `pactl` and `parec --monitor-stream` to visualize only the active MPRIS player. It finds the player by process ID, including a browser's own audio process, or by a unique application name. If nothing matches clearly, the spectrum and pulse stop. It never falls back to the system mix or microphone. Browser tabs cannot be separated, so HUM listens to all tabs that play sound. Use PulseAudio or PipeWire with `pipewire-pulse`. System volume commands use `wpctl`.
+- **Playback:** track details and controls come from MPRIS, so HUM works with every player that supports it: Spotify, browsers, VLC and most others. Seeking and player volume are available only when the player supports them.
+
+### Build from source
+
+On Arch Linux or Omarchy:
 
 ```bash
 sudo pacman -S --needed base-devel git cmake dbus glib2 lua python noto-fonts \
@@ -22,11 +39,7 @@ cmake --install build --prefix "$HOME/.local"
 "$HOME/.local/bin/hum" toggle
 ```
 
-The first command installs dependencies. `bin/test` builds HUM and runs the tests. The install step adds the executable, launcher entry and icon under `~/.local`. If `hum` is not on your `PATH`, use `~/.local/bin/hum`.
-
-- **Display:** Wayland with the layer-shell protocol, or X11 with the Shape extension. Games that bypass the compositor may hide the overlay.
-- **Audio:** HUM uses `pactl` and `parec --monitor-stream` to visualize only the active MPRIS player. It finds the player by process ID, including a browser's own audio process, or by a unique application name. If nothing matches clearly, the spectrum and pulse stop. It never falls back to the system mix or microphone. Browser tabs cannot be separated, so HUM listens to all tabs that play sound. Use PulseAudio or PipeWire with `pipewire-pulse`. System volume commands use `wpctl`.
-- **Playback:** track details and controls come from MPRIS. Seeking and player volume are available only when the player supports them.
+`bin/test` builds HUM and runs the tests. `bin/linux-package` builds the download for all distributions in an Ubuntu 22.04 container.
 
 ## Windows 10 and 11
 
@@ -54,14 +67,14 @@ bin/windows-package build-windows ~/.cache/hum-windows/ucrt64
 | `Super+Shift+M` | `hum expand` | Pin the controls or collapse the card. |
 | `Super+Shift+Ctrl+M` | `hum toggle` | Show or hide the card. |
 
-Both commands can start HUM. **The shortcuts require a one-time setup:**
+Both commands can start HUM. `hum toggle` and `hum start` then wait for music before showing the card. **The shortcuts require a one-time setup:**
 
 - **Omarchy:** check `omarchy menu keybindings --print` first. The [binding snippet](share/hum-bindings.lua) assumes a `~/.local` install and overrides the existing `Super+Shift+M` binding. Copy it into `~/.config/hypr/bindings.lua` in place of any older HUM block, then run `hyprctl reload`. To remap the keys, open **Settings → Keyboard shortcuts**. Use Super, Ctrl or Alt, optionally Shift, and a letter, digit or F1–F24. Saving changes reloads Hyprland. If neither HUM shortcut uses `Super+Shift+M`, the earlier binding takes effect again.
-- **Other desktops, including X11:** bind the two commands in your desktop or window manager's shortcut settings.
+- **Other desktops, including X11:** bind the two commands in your desktop or window manager's shortcut settings. **Settings → Keyboard shortcuts** shows them with the full path.
 
 Drag the expanded card by its header. The monitor icon moves it to the next screen. The upper slider seeks through the track; the lower one changes only the player's volume. Click the tray icon to toggle the card, or right-click for settings and quit. Hiding the card keeps the tray icon available.
 
-## Spotify playlists
+## Spotify playlists (beta)
 
 With Spotify connected, the expanded card gets a list button. It opens your playlists: pick one, then click a song, or use the round button to play the whole list. Everything works with the mouse, so your game keeps the keyboard.
 
@@ -80,21 +93,21 @@ Spotify only lets individual developers serve a handful of people, so each HUM u
 
 HUM asks GitHub for a new release once a day and downloads it in the background. It installs only when you choose **Update** in the tray menu or in **Settings → Updates**, then starts again in the same place. Every download is checked against the SHA-256 published by GitHub.
 
-- **Linux:** the ready-made file is built for current Arch and Omarchy. HUM first checks that it starts on your system and otherwise keeps your version and opens the release page. This works for a copy installed in your home folder. The previous program stays in `~/.local/state/hum/previous`.
+- **Linux:** HUM first checks that the new version starts on your system and otherwise keeps your version and opens the release page. This works for a copy installed in your home folder.
 - **Windows:** works for the installer. The portable version only tells you about a new release.
 - Turn off **Download updates** to stop the daily request. GitHub sees your IP address and HUM's version.
 
 ## Start at login
 
-In **Settings**, turn on **Start at login** and click **Apply** or **Save**. HUM will open as a compact card the next time you sign in. This is off by default. On desktops with XDG Autostart support, including Omarchy, HUM manages its own `~/.config/autostart/hum.desktop` entry. Turning the switch off removes that entry without closing the running app. If your window manager does not support XDG Autostart, add `hum start` to its startup commands instead.
+In **Settings**, turn on **Start at login** and click **Apply** or **Save**. HUM starts the next time you sign in, and the card appears when you play something. The Linux install script turns this on; otherwise it is off by default. On desktops with XDG Autostart support, including Omarchy, HUM manages its own `~/.config/autostart/hum.desktop` entry. Turning the switch off removes that entry without closing the running app. If your window manager does not support XDG Autostart, add `hum start` to its startup commands instead.
 
 ## Appearance and audio response
 
-Open `hum settings` to preview changes. The default card is Rounded at 80% opacity and uses the cover colors. Pick Omarchy, custom `#RRGGBB` colors or Dusk, Lagoon, Peach, Matcha, Paper or Mono. Try Capsule, Halo or Duo with any palette.
+Open `hum settings` to preview changes. The default card is Rounded at 80% opacity and uses the cover colors. Pick Omarchy (on Omarchy only), custom `#RRGGBB` colors or Dusk, Lagoon, Peach, Matcha, Paper or Mono. Try Capsule, Halo or Duo with any palette.
 
 ![Lagoon, Matcha, Peach, Paper, Mono and Dusk](docs/palettes.png)
 
-- **Language** in the header switches HUM between English, Polish and Danish. **Automatic** follows Omarchy's language.
+- **Language** in the header switches HUM between English, Polish and Danish. **Automatic** follows your system's language.
 - **Glow** has four styles (Soft, Neon, Rainbow, Breathing) with intensity, reach and beat response. **Particles** adds sparks, floating dust and a wave on strong hits; combine them freely. Effects stop while music is paused.
 - **Follow the active app** (Hyprland and Windows, off by default) moves the card to the monitor you are using. Drag the card while an app is focused to choose its spot there; HUM returns to it whenever you come back. An app without a spot uses the last one on that monitor. The card never moves while the pointer is over it in hover mode. App names and positions stay in `~/.local/state/hum/position.ini`.
 - **Player font** lists installed Latin fonts, preferring JetBrains Mono or its Nerd Font variant when available. The **Window size** slider stays right below the preview as you scroll. It scales the card and its pointer area together (75–160%). Shared letters move between track titles and artist names; disable **Motion** for instant changes.
@@ -113,7 +126,7 @@ Settings live in `$XDG_CONFIG_HOME/hum/config.json` (default `~/.config/hum/conf
 
 | Command | Action |
 | --- | --- |
-| `hum start` | Start in compact mode. Leave an existing instance unchanged. |
+| `hum start` | Start and wait for music. Leave an existing instance unchanged. |
 | `hum settings` | Open settings. |
 | `hum safe` | Collapse the card and disable hover for this session. |
 | `hum screen` | Move to the next monitor. |

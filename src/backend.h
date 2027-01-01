@@ -22,6 +22,8 @@ public:
     QByteArray cover;
     QVariantMap state() const { return data; }
     void put(QString key, QVariant value);
+    // HUM has just started: stay hidden until something plays or a command shows it.
+    void awaitMedia();
     Q_INVOKABLE void adjust(QString control, double value) {
         if ((control == "volume" || control == "position") && value >= 0 && value <= 1)
             emit adjusted(control, value);
@@ -31,7 +33,7 @@ public:
 private:
     void syncIdle();
     QTimer idle{this};
-    bool automatic = false;
+    bool automatic = false, pending = false;
 signals:
     void changed();
     void safeChanged(bool enabled);

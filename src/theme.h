@@ -39,6 +39,8 @@ public:
         QHash<QString, QColor> colors;
         bool light = false;
     };
+    // Whether this is an Omarchy system, so its theme is there to follow.
+    static bool omarchy();
     static Palette readThemeColors(const QString &path);
 
 signals:

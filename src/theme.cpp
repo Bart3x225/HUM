@@ -17,10 +17,10 @@
 
 namespace {
 
-// Without Omarchy: a dark surface and Omarchy's fallback yellow.
+// Without Omarchy: a dark surface and HUM's own violet.
 const QHash<QString, QColor> &fallbackColors() {
     static const QHash<QString, QColor> colors{
-        {"accent", QColor("#FFD60A")},  {"background", QColor("#0e0e10")}, {"foreground", QColor("#e6e6e9")},
+        {"accent", QColor("#a78bfa")},  {"background", QColor("#0e0e10")}, {"foreground", QColor("#e6e6e9")},
         {"selection", QColor("#3a3a40")}, {"muted", QColor("#5c5c66")},    {"red", QColor("#f7768e")},
         {"green", QColor("#9ece6a")},   {"yellow", QColor("#e0af68")},     {"orange", QColor("#ff9e64")},
         {"blue", QColor("#7aa2f7")},    {"magenta", QColor("#bb9af7")},    {"cyan", QColor("#7dcfff")},
@@ -47,6 +47,10 @@ double luminance(const QColor &c) {
 }
 
 } // namespace
+
+bool Theme::omarchy() {
+    return !qEnvironmentVariableIsEmpty("OMARCHY_PATH") || QFileInfo::exists(QDir::homePath() + "/.local/state/omarchy/current");
+}
 
 Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, const QString &hyprlandEvents)
     : QObject(parent),

@@ -14,8 +14,8 @@ mode() {
     [[ "$current" == "(<'$1'>,)" ]] || { printf 'Expected %s, got %s\n' "$1" "$current"; exit 1; }
     kill -0 "$pid"
 }
-mode compact
-timeout 4s "$app" start; mode compact
+mode hidden
+timeout 4s "$app" start; mode hidden
 timeout 4s "$app" expand; mode pinned
 timeout 4s "$app" start; mode pinned
 timeout 4s "$app" safe; mode compact

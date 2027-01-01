@@ -1,6 +1,7 @@
 // HUM — a non-activating media overlay.
 
 #include <QApplication>
+#include <QFontDatabase>
 #include "tray.h"
 #include <QIcon>
 #include <QKeySequence>
@@ -27,7 +28,6 @@
 #include "windows/hotkeys.h"
 #include "windows/ipc.h"
 #include "windows/players.h"
-#include <QFontDatabase>
 using Audio = WinAudio;
 using Focus = WinFocus;
 using Players = WinPlayers;
@@ -57,10 +57,20 @@ static int run(int argc, char* argv[])
 #else
     // A client launched from a tty can still address an existing instance.
     const bool noDisplay = qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY") && qEnvironmentVariableIsEmpty("DISPLAY") && qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM");
-    if (noDisplay)
-        qputenv("QT_QPA_PLATFORM", "offscreen");
+    if (argc == 2 && QByteArray(argv[1]) == "--autostart") { // For bin/install.sh.
+        QCoreApplication app(argc, argv);
+        const Autostart login(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/autostart/hum.desktop");
+        return login.enabled() || login.setEnabled(true) ? 0 : 1;
+    }
+    const bool x11 = !noDisplay && (argc < 2 || QByteArray(argv[1]) != "settings") && needsX11();
+    if (noDisplay || x11)
+        qputenv("QT_QPA_PLATFORM", noDisplay ? "offscreen" : "xcb");
 #endif
     QApplication app(argc, argv);
+#ifndef Q_OS_WIN
+    if (x11) // The settings window can stay on Wayland.
+        qunsetenv("QT_QPA_PLATFORM");
+#endif
     app.setApplicationName("hum");
 #ifndef Q_OS_WIN // Qt would append it to a title that already says HUM.
     app.setApplicationDisplayName("HUM");
@@ -74,10 +84,10 @@ static int run(int argc, char* argv[])
     app.setWindowIcon(QIcon::fromTheme("hum", QIcon(":/hum.svg")));
 
     QQuickStyle::setStyle("Material");
-#ifdef Q_OS_WIN
-    // JetBrains Mono ships beside the program; the settings use Segoe UI.
+    // JetBrains Mono ships beside the program, except in packages and own builds.
     for (const auto &font : QDir(app.applicationDirPath() + "/fonts").entryInfoList({"*.ttf"}))
         QFontDatabase::addApplicationFont(font.filePath());
+#ifdef Q_OS_WIN // The settings use Segoe UI.
     QFont::insertSubstitution("Noto Sans", "Segoe UI");
 #endif
 
@@ -245,9 +255,19 @@ static int run(int argc, char* argv[])
                 if (tray)
                     tray->tell(QObject::tr("HUM %1 is ready").arg(version), QObject::tr("Choose Update in the tray menu or in Settings."));
             });
-            remote.Send(startOnly ? QStringLiteral("toggle") : cmd);
+            const bool wait = startOnly || cmd == "toggle";
+            if (wait)
+                backend.awaitMedia();
+            else
+                remote.Send(cmd);
             if (app.platformName() != "offscreen")
                 tray = std::make_unique<Tray>(backend, remote, translator);
+            // Opened by hand with nothing playing, HUM would seem not to start at all.
+            if (wait && !startOnly)
+                QTimer::singleShot(1500, &app, [&backend, &tray] {
+                    if (tray && backend.data.value("mode") == "hidden")
+                        tray->tell(QObject::tr("HUM is running"), QObject::tr("The card appears when you play something."));
+                });
 #ifdef Q_OS_WIN
             hotkeys = std::make_unique<Hotkeys>([&backend](int key) { backend.command(key ? "toggle" : "expand"); });
             auto bind = [&prefs, &hotkeys, &tray] {

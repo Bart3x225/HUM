@@ -22,8 +22,9 @@ ApplicationWindow {
     readonly property color rule: Qt.alpha(ink, 0.12)
     readonly property color field: Qt.alpha(ink, 0.066)
     readonly property var styles: ["sharp", "modern", "rounded", "glass", "capsule", "halo", "duo", "custom"]
-    readonly property var palettes: ["cover", "omarchy", "dusk", "lagoon", "peach", "matcha", "paper", "mono", "manual"]
+    readonly property var palettes: ["cover"].concat(system ? ["omarchy"] : [], ["dusk", "lagoon", "peach", "matcha", "paper", "mono", "manual"])
     readonly property bool windows: Qt.platform.os === "windows"
+    readonly property bool system: windows || prefs.omarchy // Has colors of its own to follow.
     readonly property var glowStyles: ["soft", "neon", "rainbow", "breathe"]
     readonly property var languages: ["auto", "en", "pl", "da"]
     readonly property bool manual: palettes[paletteBox.currentIndex] === "manual"
@@ -509,8 +510,8 @@ ApplicationWindow {
                             id: paletteBox
                             objectName: "paletteBox"
                             Accessible.name: colorLabel.text
-                            labels: [qsTr("Cover"), win.windows ? "Windows" : "Omarchy", "Dusk", "Lagoon", "Peach", "Matcha",
-                                     "Paper", "Mono", qsTr("Manual")]
+                            labels: [qsTr("Cover")].concat(win.system ? [win.windows ? "Windows" : "Omarchy"] : [],
+                                                           ["Dusk", "Lagoon", "Peach", "Matcha", "Paper", "Mono", qsTr("Manual")])
                             currentIndex: win.palettes.indexOf(win.initial.palette)
                         }
                     }
@@ -707,9 +708,8 @@ ApplicationWindow {
                     Toggle {
                         id: followBox; objectName: "follow"
                         text: qsTr("Follow the active app")
-                        detail: prefs.canFollow ? qsTr("Moves to the monitor you use and to the spot you chose for each app.")
-                                                : qsTr("Available on Hyprland only.")
-                        enabled: prefs.canFollow; opacity: enabled ? 1 : 0.5
+                        detail: qsTr("Moves to the monitor you use and to the spot you chose for each app.")
+                        visible: prefs.canFollow
                         checked: win.initial.follow
                     }
                     Toggle {
@@ -721,7 +721,7 @@ ApplicationWindow {
                     Toggle {
                         id: startup; objectName: "autostart"
                         text: qsTr("Start at login")
-                        detail: qsTr("Show the compact card when you sign in.")
+                        detail: qsTr("The card appears when you play something.")
                         checked: prefs.autostart
                         onToggled: { win.applied = false; win.failed = false }
                     }
@@ -756,7 +756,7 @@ ApplicationWindow {
                     }
                 }
                 Tile {
-                    id: spotifyTile; slot: 8; title: "Spotify"
+                    id: spotifyTile; slot: 8; title: "Spotify · beta"
                     readonly property var link: backend.s.spotify || ({})
                     readonly property bool waiting: link.phase === "waiting"
                     Caption {
@@ -874,18 +874,33 @@ ApplicationWindow {
                 }
                 Tile {
                     id: keysTile; slot: 6; title: qsTr("Keyboard shortcuts")
+                    // Only Hyprland and Windows let HUM choose its own shortcuts.
+                    Caption {
+                        Layout.fillWidth: true
+                        visible: !prefs.canFollow
+                        text: qsTr("Add these commands in your system's keyboard settings:")
+                    }
                     Caption { text: expandKey.label }
+                    PlainField {
+                        objectName: "expandCommand"; visible: !prefs.canFollow
+                        label: expandKey.label; readOnly: true; text: prefs.command + " expand"
+                    }
                     KeyField {
-                        id: expandKey; objectName: "expandKey"
+                        id: expandKey; objectName: "expandKey"; visible: prefs.canFollow
                         label: qsTr("Expand / collapse"); text: win.initial.expandKey
                     }
                     Caption { text: toggleKey.label; Layout.topMargin: 4 }
+                    PlainField {
+                        objectName: "toggleCommand"; visible: !prefs.canFollow
+                        label: toggleKey.label; readOnly: true; text: prefs.command + " toggle"
+                    }
                     KeyField {
-                        id: toggleKey; objectName: "toggleKey"
+                        id: toggleKey; objectName: "toggleKey"; visible: prefs.canFollow
                         label: qsTr("Show / hide"); text: win.initial.toggleKey
                     }
                     Caption {
                         Layout.fillWidth: true
+                        visible: prefs.canFollow
                         text: win.windows ? qsTr("Type a combination, e.g. Ctrl+Alt+M.") : qsTr("Type a combination, e.g. Super+Shift+M.")
                     }
                 }

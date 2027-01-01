@@ -29,7 +29,7 @@ sleep 1
 read -r server <"$XDG_RUNTIME_DIR/display"
 [[ "$server" =~ ^[0-9]+$ ]]
 export DISPLAY=":$server"
-build/hum start >build/x11-hum.log 2>&1 & hud=$!
+build/hum expand >build/x11-hum.log 2>&1 & hud=$!
 gdbus wait --session --timeout 5 eu.bartserver.HUM
 sleep 0.6
 build/hum safe

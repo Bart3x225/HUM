@@ -24,6 +24,7 @@ public:
     struct Target {
         QString program; // What gets replaced; empty when HUM must not do that.
         QString asset;   // Name of the release file for this system.
+        QString installer = {}; // Script that unpacks the file, if it is an archive.
     };
     static Target target();
 

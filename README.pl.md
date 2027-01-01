@@ -8,7 +8,24 @@ HUM to nakładka muzyczna na Linuksa i Windowsa. Zwinięta karta pokazuje tytuł
 
 **Do gier:** wyłącz domyślnie aktywną opcję „Rozwijaj po najechaniu”. Wtedy zwinięta karta przepuszcza kliknięcia i nie przejmuje fokusu klawiatury. Kliknij **Tryb gry**, aby zwinąć panel i tymczasowo zablokować rozwijanie po najechaniu. Aby wyłączyć tryb gry, naciśnij `Super+Shift+M` i kliknij ten sam przycisk (teraz z ikoną tarczy) lub odznacz **Tryb gry** w menu zasobnika. Wróci zapisane ustawienie rozwijania po najechaniu. Polecenie `hum safe` zawsze włącza tryb gry, nawet przy ponownym wywołaniu.
 
-## Budowanie i instalacja na Arch Linux lub Omarchy
+## Linux
+
+```bash
+curl -fsSL https://github.com/Bart3x225/HUM/releases/latest/download/install.sh | sh
+```
+
+To instaluje HUM na Twoim koncie, bez kompilowania. Skrypt dodaje HUM do menu i włącza start po zalogowaniu, a karta pozostaje ukryta, dopóki czegoś nie odtworzysz. Aby usunąć HUM, uruchom `~/.local/lib/hum/install.sh --uninstall`.
+
+- **Systemy:** 64-bitowe PC (x86_64) z glibc 2.35 lub nowszym. Sprawdzone na Ubuntu 22.04, 24.04 i 26.04, Debianie 12 i 13, Fedorze, openSUSE Tumbleweed i Archu. Systemy na nich oparte, np. Linux Mint 21 lub nowszy, też powinny działać. Alpine, NixOS i ARM wymagają budowania ze źródeł.
+- **Hasło:** skrypt prosi o nie tylko wtedy, gdy brakuje `pactl` i `parec`. Zasilają one słupki dźwięku, a bez nich reszta HUM działa.
+- **Opcje:** dopisz `-s -- --no-autostart` po `sh`, aby nie włączać startu po zalogowaniu.
+- **Odtwarzacze:** HUM działa z każdym, który obsługuje MPRIS: Spotify, przeglądarkami, VLC i większością innych.
+
+HUM wymaga Waylanda z protokołem layer-shell albo X11 z rozszerzeniem Shape. Do wizualizacji używa `pactl` i `parec --monitor-stream` z PulseAudio lub PipeWire z `pipewire-pulse`. HUM znajduje odtwarzacz MPRIS po identyfikatorze procesu, także po osobnym procesie dźwięku przeglądarki, albo po jednoznacznej nazwie aplikacji. Jeśli nie ma pewnego dopasowania, słupki i puls gasną. HUM nie przełącza się na miks systemu ani mikrofon. Nie da się rozdzielić kart przeglądarki, więc HUM słucha wszystkich, które odtwarzają dźwięk. Polecenia głośności systemowej korzystają z `wpctl`. W GNOME, które nie ma layer-shell, HUM sam uruchamia się przez XWayland.
+
+### Budowanie ze źródeł
+
+Na Arch Linux lub Omarchy:
 
 ```bash
 sudo pacman -S --needed base-devel git cmake dbus glib2 lua python noto-fonts \
@@ -22,9 +39,7 @@ cmake --install build --prefix "$HOME/.local"
 "$HOME/.local/bin/hum" toggle
 ```
 
-Pierwsze polecenie instaluje zależności. `bin/test` buduje HUM i uruchamia testy. Instalacja dodaje program, wpis w menu i ikonę w `~/.local`. Jeśli `hum` nie jest w `PATH`, użyj `~/.local/bin/hum`.
-
-HUM wymaga Waylanda z protokołem layer-shell albo X11 z rozszerzeniem Shape. Do wizualizacji używa `pactl` i `parec --monitor-stream` z PulseAudio lub PipeWire z `pipewire-pulse`. HUM znajduje odtwarzacz MPRIS po identyfikatorze procesu, także po osobnym procesie dźwięku przeglądarki, albo po jednoznacznej nazwie aplikacji. Jeśli nie ma pewnego dopasowania, słupki i puls gasną. HUM nie przełącza się na miks systemu ani mikrofon. Nie da się rozdzielić kart przeglądarki, więc HUM słucha wszystkich, które odtwarzają dźwięk. Polecenia głośności systemowej korzystają z `wpctl`.
+`bin/test` buduje HUM i uruchamia testy. `bin/linux-package` buduje paczkę dla wszystkich dystrybucji w kontenerze Ubuntu 22.04.
 
 ## Windows 10 i 11
 
@@ -49,11 +64,11 @@ bin/windows-package build-windows ~/.cache/hum-windows/ucrt64
 
 Po skonfigurowaniu skrótów **Super+Shift+M** rozwija i zwija panel. **Super+Shift+Ctrl+M** pokazuje lub ukrywa kartę. Kliknij ikonę HUM w zasobniku, aby zmienić widoczność. Pod prawym przyciskiem znajdziesz ustawienia i zakończenie programu. Ukrycie karty nie usuwa ikony.
 
-Na Omarchy skopiuj blok z [share/hum-bindings.lua](share/hum-bindings.lua) do `~/.config/hypr/bindings.lua` zamiast poprzednich wpisów HUM i wykonaj `hyprctl reload`. Blok zakłada instalację w `~/.local` i przejmuje Super+Shift+M od programu muzycznego. Sprawdź najpierw `omarchy menu keybindings --print`. W **Ustawienia → Skróty klawiszowe** wpisz kombinacje z Super, Ctrl lub Alt, opcjonalnie Shift oraz literą, cyfrą lub F1–F24. Zapis zmienionych skrótów przeładowuje Hyprland. Po zmianie obu skrótów na inne poprzednie przypisanie Super+Shift+M wraca. Na innych pulpitach, w tym X11, przypisz `hum expand` i `hum toggle` w menedżerze okien.
+Na Omarchy skopiuj blok z [share/hum-bindings.lua](share/hum-bindings.lua) do `~/.config/hypr/bindings.lua` zamiast poprzednich wpisów HUM i wykonaj `hyprctl reload`. Blok zakłada instalację w `~/.local` i przejmuje Super+Shift+M od programu muzycznego. Sprawdź najpierw `omarchy menu keybindings --print`. W **Ustawienia → Skróty klawiszowe** wpisz kombinacje z Super, Ctrl lub Alt, opcjonalnie Shift oraz literą, cyfrą lub F1–F24. Zapis zmienionych skrótów przeładowuje Hyprland. Po zmianie obu skrótów na inne poprzednie przypisanie Super+Shift+M wraca. Na innych pulpitach, w tym X11, przypisz `hum expand` i `hum toggle` w ustawieniach klawiatury. Pełne polecenia pokazują **Ustawienia → Skróty klawiszowe**.
 
 W rozwiniętym widoku przeciągnij nagłówek, aby przesunąć kartę. Ikona monitora przenosi ją na kolejny ekran. Górny pasek pokazuje czas utworu i pozwala przewijać, dolny zmienia głośność odtwarzacza, nie całego systemu. Funkcje zależą od obsługi MPRIS przez odtwarzacz. **Czułość słupków** (50–300%, domyślnie 175%) zmienia tylko wizualizację, nie głośność muzyki.
 
-## Playlisty ze Spotify
+## Playlisty ze Spotify (beta)
 
 Po połączeniu ze Spotify na rozwiniętej karcie pojawia się przycisk listy. Otwiera Twoje playlisty: wybierz jedną i kliknij piosenkę albo włącz całość okrągłym przyciskiem. Wszystko działa myszką, więc klawiatura zostaje w grze.
 
@@ -72,21 +87,21 @@ Spotify pozwala prywatnym twórcom obsłużyć tylko kilka osób, dlatego każdy
 
 HUM raz dziennie pyta GitHuba o nowe wydanie i pobiera je w tle. Instaluje je dopiero, gdy wybierzesz **Aktualizuj** w menu zasobnika lub w **Ustawienia → Aktualizacje**, a potem uruchamia się w tym samym miejscu. Każdy plik jest porównywany z sumą SHA-256 podaną przez GitHuba.
 
-- **Linux:** gotowy plik jest zbudowany dla aktualnego Archa i Omarchy. HUM najpierw sprawdza, czy uruchamia się on w Twoim systemie. Jeśli nie, zostawia obecną wersję i otwiera stronę wydania. Działa to dla programu zainstalowanego w katalogu domowym. Poprzednia wersja zostaje w `~/.local/state/hum/previous`.
+- **Linux:** HUM najpierw sprawdza, czy nowa wersja uruchamia się w Twoim systemie. Jeśli nie, zostawia obecną wersję i otwiera stronę wydania. Działa to dla programu zainstalowanego w katalogu domowym. 
 - **Windows:** działa dla wersji z instalatora. Wersja przenośna tylko informuje o nowym wydaniu.
 - Wyłącz **Pobieraj aktualizacje**, aby zatrzymać codzienne zapytanie. GitHub widzi Twój adres IP i wersję HUM.
 
 ## Autostart
 
-W **Ustawieniach** włącz **Uruchamiaj po zalogowaniu** i kliknij **Zastosuj** lub **Zapisz**. Przy następnym logowaniu HUM pokaże zwiniętą kartę. Domyślnie autostart jest wyłączony. Na pulpitach z obsługą XDG Autostart, w tym Omarchy, HUM zarządza własnym wpisem `~/.config/autostart/hum.desktop`. Wyłączenie opcji usuwa ten wpis bez zamykania aplikacji. Jeśli Twój menedżer okien nie obsługuje XDG Autostart, dodaj `hum start` do jego poleceń startowych.
+W **Ustawieniach** włącz **Uruchamiaj po zalogowaniu** i kliknij **Zastosuj** lub **Zapisz**. HUM uruchomi się przy następnym logowaniu, a karta pojawi się, gdy włączysz muzykę. Skrypt instalacyjny na Linuksa włącza to od razu, w pozostałych przypadkach autostart jest domyślnie wyłączony. Na pulpitach z obsługą XDG Autostart, w tym Omarchy, HUM zarządza własnym wpisem `~/.config/autostart/hum.desktop`. Wyłączenie opcji usuwa ten wpis bez zamykania aplikacji. Jeśli Twój menedżer okien nie obsługuje XDG Autostart, dodaj `hum start` do jego poleceń startowych.
 
 ## Wygląd i reakcja na dźwięk
 
-Uruchom `hum settings`. Domyślnie karta jest zaokrąglona, ma krycie 80% i kolory okładki. Możesz wybrać motyw Omarchy, ręczne kolory `#RRGGBB` lub gotową paletę: Dusk, Lagoon, Peach, Matcha, Paper albo Mono. Ze wszystkimi paletami działają też style Kapsuła, Halo i Duo.
+Uruchom `hum settings`. Domyślnie karta jest zaokrąglona, ma krycie 80% i kolory okładki. Możesz wybrać motyw Omarchy (tylko na Omarchy), ręczne kolory `#RRGGBB` lub gotową paletę: Dusk, Lagoon, Peach, Matcha, Paper albo Mono. Ze wszystkimi paletami działają też style Kapsuła, Halo i Duo.
 
 ![Palety Lagoon, Matcha, Peach, Paper, Mono i Dusk](docs/palettes.png)
 
-- **Język** w nagłówku przełącza HUM między polskim, angielskim i duńskim. **Automatyczny** używa języka Omarchy.
+- **Język** w nagłówku przełącza HUM między polskim, angielskim i duńskim. **Automatyczny** używa języka systemu.
 - **Poświata** ma cztery style (Miękka, Neon, Tęcza, Oddech) oraz intensywność, zasięg i reakcję na rytm. **Cząsteczki** to iskry, unoszące się drobinki i fala przy mocnym uderzeniu, które można dowolnie łączyć. Efekty zatrzymują się, gdy muzyka jest wstrzymana.
 - **Podążaj za aktywną aplikacją** (Hyprland i Windows, domyślnie wyłączone) przenosi kartę na używany monitor. Przeciągnij kartę, gdy dana aplikacja jest aktywna, aby wybrać dla niej miejsce. HUM wróci tam za każdym razem. Aplikacja bez własnego miejsca używa ostatniego na tym monitorze. Karta nie ucieka, gdy jest rozwinięta po najechaniu. Nazwy aplikacji i pozycje zostają w `~/.local/state/hum/position.ini`.
 - **Czcionka odtwarzacza** pokazuje dostępne w systemie czcionki łacińskie. HUM preferuje JetBrains Mono lub wariant Nerd Font. Suwak **Rozmiar okna** pozostaje pod podglądem także podczas przewijania ustawień. Skaluje kartę wraz z obszarem kliknięć (75–160%). Wspólne litery tytułu i wykonawcy przesuwają się między utworami. Wyłącz animacje, by zmiana była natychmiastowa.
@@ -100,7 +115,7 @@ W **Ustawienia → Pasma pulsu** wybierz dowolne z 12 pasm lub użyj przycisków
 | Komenda | Funkcja |
 |---|---|
 | `hum start` | Uruchom zwiniętą kartę. Nie zmieniaj stanu już działającej aplikacji. |
-| `hum toggle` | Pokaż / ukryj. Pierwsze użycie uruchamia HUM. |
+| `hum toggle` | Pokaż / ukryj. Pierwsze użycie uruchamia HUM, a karta czeka na muzykę. |
 | `hum expand` | Przypnij kontrolki / zwiń. Przeciągnij nagłówek, aby przenieść kartę. |
 | `hum safe` | Zwiń i zablokuj hover w bieżącym procesie. |
 | `hum screen` | Następny monitor, pozycja zapamiętana osobno. |

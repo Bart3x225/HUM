@@ -1,12 +1,15 @@
 #pragma once
 #include "backend.h"
 #include "autostart.h"
+#include "theme.h"
 #include <QtCore>
 #include <QFontDatabase>
 class Prefs : public QObject {
     Q_OBJECT
     Q_PROPERTY(QStringList fonts READ fonts CONSTANT)
     Q_PROPERTY(bool canFollow READ canFollow CONSTANT)
+    Q_PROPERTY(bool omarchy MEMBER omarchy CONSTANT)
+    Q_PROPERTY(QString command READ command CONSTANT)
     Q_PROPERTY(bool autostart READ autostart NOTIFY updated)
     Q_PROPERTY(QStringList occupied READ occupied NOTIFY occupiedChanged)
     Q_PROPERTY(QVariantMap values READ values NOTIFY updated)
@@ -30,11 +33,20 @@ public:
 #ifdef Q_OS_WIN
     static constexpr auto expandDefault = "CTRL+ALT+M", toggleDefault = "SHIFT+CTRL+ALT+M";
     bool canFollow() const { return true; }
+    bool omarchy = false;
 #else
     static constexpr auto expandDefault = "SUPER+SHIFT+M", toggleDefault = "SUPER+SHIFT+CTRL+M";
     // Focus events come from Hyprland; other desktops have no common protocol.
-    bool canFollow() const { return !qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE"); }
+    bool hyprland = !qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE");
+    bool canFollow() const { return hyprland; }
+    bool omarchy = Theme::omarchy();
 #endif
+    // What to put in a desktop's own shortcut settings; those rarely search ~/.local/bin.
+    QString command() const
+    {
+        const auto link = QDir::homePath() + "/.local/bin/hum";
+        return QFileInfo::exists(link) ? link : QCoreApplication::applicationFilePath();
+    }
     const QStringList installed = availableFonts();
     Backend& b;
     QString path;
@@ -198,6 +210,10 @@ public:
                          "glowStyle", "glowStrength", "glowSize", "glowReact", "sparks", "dust", "ripple",
                          "particleAmount", "follow", "language", "updates"})
             if (!data.contains(key)) data.insert(key, defaults.value(key));
+#ifndef Q_OS_WIN // There the same value stands for the Windows colors.
+        if (!omarchy && data["palette"] == "omarchy")
+            data["palette"] = defaults["palette"];
+#endif
         apply(data);
     }
     bool save(QVariantMap c) { return saveSettings(c, autostart()); }

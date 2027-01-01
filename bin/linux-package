@@ -1,0 +1,88 @@
+#!/bin/bash
+# Build HUM with everything it needs, for any distribution with glibc 2.35 or newer.
+# Runs as root in Ubuntu 22.04, the oldest system it supports:
+#
+#   podman run --rm -v "$PWD:/hum" -v hum-linux:/cache ubuntu:22.04 /hum/bin/linux-package
+#
+# The result is build-linux/HUM-linux-x86_64.tar.gz. /cache keeps Qt and the KDE libraries.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cache=${HUM_CACHE:-/cache}
+out=${1:-$root/build-linux}
+qt_version=6.12.1
+qt=$cache/qt/$qt_version/gcc_64
+kde=$cache/kde-$qt_version
+version=$(sed -n 's/^project(hum VERSION \([0-9.]*\).*/\1/p' "$root/CMakeLists.txt")
+export DEBIAN_FRONTEND=noninteractive
+mkdir -p "$cache/src" "$out"
+
+if ! command -v xvfb-run >/dev/null; then
+    apt-get update -qq
+    apt-get install -y -qq --no-install-recommends build-essential g++-12 python3-venv pkg-config curl ca-certificates \
+        xz-utils unzip patchelf file git gettext dbus lua5.4 xvfb xauth fonts-noto-core pulseaudio-utils libglib2.0-bin \
+        libgl-dev libegl-dev libopengl-dev libvulkan-dev libwayland-dev wayland-protocols libxkbcommon-dev \
+        libxkbcommon-x11-dev libfontconfig1-dev libfreetype-dev libdbus-1-dev libglib2.0-dev libssl-dev \
+        libx11-dev libx11-xcb-dev libxcb1-dev libxcb-shape0-dev libxcb-cursor-dev libxcb-icccm4-dev \
+        libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev libxcb-render-util0-dev libxcb-res0-dev \
+        libxcb-shm0-dev libxcb-sync-dev libxcb-xfixes0-dev libxcb-xinerama0-dev libxcb-xkb-dev libxcb-util-dev \
+        libxfixes-dev libsm-dev libice-dev libffi-dev libexpat1-dev >/dev/null
+fi
+export CC=gcc-12 CXX=g++-12
+
+if [[ ! -x $cache/venv/bin/aqt ]]; then
+    python3 -m venv "$cache/venv"
+    "$cache/venv/bin/pip" -q install aqtinstall cmake ninja meson
+fi
+export PATH=$cache/venv/bin:$PATH
+if [[ ! -e $qt/lib/libQt6WaylandClient.so || ! -e $qt/plugins/imageformats/libqwebp.so ]]; then
+    aqt install-qt linux desktop "$qt_version" linux_gcc_64 -m qtimageformats -O "$cache/qt"
+fi
+
+# Qt's headers need a newer Wayland than its libraries do. HUM still uses the system's library.
+if [[ ! -e $kde/wayland.done ]]; then
+    file=$cache/src/wayland-1.24.0.tar.xz
+    curl -fsSL --retry 5 --retry-all-errors -o "$file" \
+        https://gitlab.freedesktop.org/wayland/wayland/-/releases/1.24.0/downloads/wayland-1.24.0.tar.xz
+    echo "82892487a01ad67b334eca83b54317a7c86a03a89cfadacfef5211f11a5d0536  $file" | sha256sum -c
+    rm -rf "${file%.tar.xz}"
+    tar -xf "$file" -C "$cache/src"
+    meson setup "${file%.tar.xz}/build" "${file%.tar.xz}" --prefix "$kde" --libdir lib -Dtests=false -Ddocumentation=false -Ddtd_validation=false
+    meson install -C "${file%.tar.xz}/build"
+    touch "$kde/wayland.done"
+fi
+export PKG_CONFIG_PATH=$kde/lib/pkgconfig
+# A newer scanner also reads the newer protocol files.
+export PATH=$kde/bin:$PATH
+
+# Too new for most distributions, so built here.
+library() {
+    local name=$1 folder=$2 sum=$3 file; shift 3
+    file=$cache/src/$name.tar.xz
+    [[ -e $kde/$name.done ]] && return
+    if ! echo "$sum  $file" | sha256sum -c --status 2>/dev/null; then
+        curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 -o "$file" "https://download.kde.org/stable/$folder/$name.tar.xz"
+        echo "$sum  $file" | sha256sum -c
+    fi
+    rm -rf "$cache/src/$name"
+    tar -xf "$file" -C "$cache/src"
+    cmake -S "$cache/src/$name" -B "$cache/src/$name/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_PREFIX_PATH="$qt;$kde" -DCMAKE_INSTALL_PREFIX="$kde" -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_TESTING=OFF "$@"
+    cmake --build "$cache/src/$name/build"
+    cmake --install "$cache/src/$name/build" >/dev/null
+    touch "$kde/$name.done"
+}
+library extra-cmake-modules-6.33.0 frameworks/6.33 fac715dbed88a9faa8ca0c43d7c2fc83d748707a5038178c472ed469cef6fd12
+library kwindowsystem-6.33.0 frameworks/6.33 1ca3494a26ef7dd0a77e71739bd08393b526c750749373ef2bfaaea24e0a4946 \
+    -DKWINDOWSYSTEM_WAYLAND=OFF -DKWINDOWSYSTEM_QML=OFF
+library kstatusnotifieritem-6.33.0 frameworks/6.33 7ba77f0e887f954014569b584d829766fa0692a2b7c6b1bc663f19760fb81c44 \
+    -DBUILD_PYTHON_BINDINGS=OFF
+library layer-shell-qt-6.8.4 plasma/6.8.4 56a82dfa65ac139561bc27c68768746ba4ad521eb85112b3c41308bf301c9130
+
+cmake -S "$root" -B "$out/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$qt;$kde"
+cmake --build "$out/build"
+
+python3 "$root/bin/linux-bundle" "$out/build" "$qt" "$kde" "$out/hum"
+[[ $("$out/hum/hum" --version) == "HUM $version" ]]
+tar -C "$out" --owner=0 --group=0 --sort=name -czf "$out/HUM-linux-x86_64.tar.gz" hum
+ls -l "$out/HUM-linux-x86_64.tar.gz"

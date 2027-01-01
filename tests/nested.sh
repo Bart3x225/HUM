@@ -48,7 +48,7 @@ click() {
 kill -0 "$probe" "$pointer" "$kbd"
 click 1
 if [[ ${1:-} == probe ]]; then exit 0; fi
-WAYLAND_DEBUG=client build/hum toggle >build/nested-hum.log 2>&1 & hud=$!
+WAYLAND_DEBUG=client build/hum expand >build/nested-hum.log 2>&1 & hud=$!
 gdbus wait --session --timeout 5 eu.bartserver.HUM
 sleep 0.6
 # Hover is now the desktop default. Explicitly enter passive game mode.

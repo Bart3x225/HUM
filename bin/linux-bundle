@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Collect hum with Qt, its plugins and libraries into one folder.
+
+usage: linux-bundle BUILD QT KDE OUT   (called by linux-package)
+"""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import urllib.request
+import zipfile
+
+project = Path(__file__).resolve().parent.parent
+build, qt, kde, out = (Path(p).resolve() for p in sys.argv[1:5])
+shutil.rmtree(out, ignore_errors=True)
+out.mkdir(parents=True)
+
+
+def put(source, target):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, target)  # Follows links: every library is stored once, under its soname.
+
+
+put(build / "hum", out / "hum")
+put(project / "bin/install.sh", out / "install.sh")
+for name in ("hum.svg", "hum.desktop"):
+    put(project / "share" / name, out / "share" / name)
+
+# The QML modules that src/*.qml import, without the control styles HUM never shows.
+found = json.loads(subprocess.check_output(
+    [qt / "libexec/qmlimportscanner", "-rootPath", project / "src", "-importPath", qt / "qml"], text=True))
+other = re.compile(r"QtQuick/Controls/(Fusion|Imagine|Universal|FluentWinUI3|Windows|macOS|iOS)|QtTest|/designer")
+for module in found:
+    path = module.get("path")
+    if module["type"] != "module" or not path or other.search(module.get("relativePath", "")):
+        continue
+    for file in Path(path).iterdir():
+        if file.is_file() and file.suffix not in {".qmltypes", ".a", ".debug"}:
+            put(file, out / "qml" / Path(path).resolve().relative_to((qt / "qml").resolve()) / file.name)
+wanted = ["platforms/libqxcb", "platforms/libqoffscreen", "platforms/libqwayland*", "imageformats/libqjpeg",
+          "imageformats/libqwebp", "imageformats/libqsvg", "imageformats/libqgif", "iconengines/libqsvgicon",
+          "tls/libqopensslbackend", "xcbglintegrations/*", "wayland-graphics-integration-client/*",
+          "wayland-shell-integration/*", "wayland-decoration-client/*", "platforminputcontexts/*",
+          "platformthemes/libqxdgdesktopportal"]
+for pattern in wanted:
+    files = list((qt / "plugins").glob(pattern + ("" if pattern.endswith("*") else ".so")))
+    if not files:
+        raise SystemExit(f"Missing Qt plugin: {pattern}")
+    for file in files:
+        if file.suffix == ".so":
+            put(file, out / "plugins" / file.relative_to(qt / "plugins"))
+for file in (kde / "lib/plugins").rglob("*.so"):  # The layer shell is a plugin as well.
+    if "wayland-shell-integration" in file.parts:
+        put(file, out / "plugins/wayland-shell-integration" / file.name)
+(out / "qt.conf").write_text("[Paths]\nPrefix = .\nLibraries = lib\nPlugins = plugins\nQmlImports = qml\n")
+
+# These must match the graphics driver, the fonts or the C library of the system,
+# and every desktop has them.
+system = re.compile(r"(ld-linux.*|linux-vdso|lib(c|m|dl|rt|pthread|resolv|util|gcc_s|stdc\+\+|GL|EGL|GLX|GLdispatch|OpenGL|GLESv2"
+                    r"|vulkan|drm|gbm|X11|X11-xcb|Xext|Xau|Xdmcp|xcb|wayland-(client|cursor|egl)|ffi|fontconfig|freetype|harfbuzz"
+                    r"|expat|z|png16|bz2|brotli\w*|uuid|glib-2\.0|gobject-2\.0|gio-2\.0|gmodule-2\.0|pcre2?-?\d*"
+                    r"|dbus-1|systemd|selinux|mount|blkid|cap|lzma|lz4|zstd|gcrypt|gpg-error|bsd|md|com_err"
+                    r"|k5crypto|krb5\w*|gssapi_krb5|keyutils|graphite2|p11-kit))\.so")
+env = dict(os.environ, LD_LIBRARY_PATH=f"{qt}/lib:{kde}/lib")
+queue, kept, outside = [out / "hum", *out.rglob("*.so")], set(), set()
+ssl = [Path(line.split()[-1]) for line in subprocess.check_output(["ldconfig", "-p"], text=True).splitlines()
+       if re.match(r"\s*lib(ssl|crypto)\.so\.3 .*x86-64", line)]
+if len(ssl) != 2:
+    raise SystemExit("OpenSSL 3 not found")
+for file in ssl:  # Opened by name at run time, so nothing links to them.
+    put(file, out / "lib" / file.name)
+    kept.add(file.name)
+while queue:
+    for line in subprocess.check_output(["ldd", queue.pop()], text=True, env=env).splitlines():
+        if "not found" in line:
+            raise SystemExit(line)
+        match = re.match(r"\s*(\S+) => (\S+)", line)
+        if not match or match[1] in kept:
+            continue
+        if system.match(match[1]):
+            outside.add(match[1])
+            continue
+        kept.add(match[1])
+        put(Path(match[2]), out / "lib" / match[1])
+        queue.append(out / "lib" / match[1])
+for file in [out / "hum", *out.rglob("*.so*")]:
+    subprocess.run(["strip", "--strip-unneeded", file], check=True)
+    depth = os.path.relpath(out / "lib", file.parent)
+    subprocess.run(["patchelf", "--set-rpath", "$ORIGIN" if depth == "." else f"$ORIGIN/{depth}", file], check=True)
+
+need = set()
+for file in [out / "hum", *out.rglob("*.so*")]:
+    need |= {tuple(map(int, v.split("."))) for v in
+             re.findall(r"GLIBC_(\d+\.\d+)", subprocess.check_output(["objdump", "-T", file], text=True))}
+print("bundled:", *sorted(kept))
+print("from the system:", *sorted(outside))
+print("glibc", ".".join(map(str, max(need))))
+if max(need) > (2, 35):
+    raise SystemExit("Needs a newer glibc than install.sh asks for")
+
+# License texts. HUM itself is MIT; Qt and the KDE libraries are used under the LGPL.
+put(project / "LICENSE", out / "licenses/HUM.txt")
+for folder in (Path("/cache/src") if "HUM_CACHE" not in os.environ else Path(os.environ["HUM_CACHE"]) / "src").glob("*/LICENSES"):
+    for file in folder.iterdir():
+        put(file, out / "licenses" / folder.parent.name / file.name)
+owners = set()
+for name in kept:
+    for place in ("/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu"):
+        found = subprocess.run(["dpkg", "-S", f"{place}/{name}"], capture_output=True, text=True)
+        if found.returncode == 0:
+            owners.add(found.stdout.split(":")[0])
+for package in owners:
+    put(Path(f"/usr/share/doc/{package}/copyright"), out / "licenses" / f"{package}.txt")
+for name in ("LGPL-3", "GPL-3"):
+    put(Path("/usr/share/common-licenses") / name, out / "licenses/Qt" / f"{name}.txt")
+(out / "licenses/Qt/README.txt").write_text(
+    "Qt is used under the LGPL 3. Its source code: https://download.qt.io/official_releases/qt/\n"
+    "The libraries in lib/ can be replaced with your own build.\n")
+
+archive = build / "JetBrainsMono-2.304.zip"
+if not archive.exists():
+    urllib.request.urlretrieve(
+        "https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip", archive)
+if hashlib.sha256(archive.read_bytes()).hexdigest() != "6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf":
+    archive.unlink()
+    raise SystemExit("Checksum mismatch: JetBrains Mono")
+with zipfile.ZipFile(archive) as fonts:
+    (out / "fonts").mkdir()
+    for weight in ("Regular", "Medium", "SemiBold", "Bold"):
+        (out / f"fonts/JetBrainsMono-{weight}.ttf").write_bytes(fonts.read(f"fonts/ttf/JetBrainsMono-{weight}.ttf"))
+    (out / "licenses/JetBrainsMono-OFL.txt").write_bytes(fonts.read("OFL.txt"))

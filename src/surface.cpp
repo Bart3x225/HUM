@@ -62,6 +62,19 @@ static bool probeLayer(wl_display *display)
     return found;
 }
 
+bool needsX11()
+{
+    // GNOME has no layer shell, but shows X11 programs, which can stay on top there.
+    if (qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY") || qEnvironmentVariableIsEmpty("DISPLAY")
+        || !qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
+        return false;
+    auto *display = wl_display_connect(nullptr);
+    const bool missing = display && !probeLayer(display);
+    if (display)
+        wl_display_disconnect(display);
+    return missing;
+}
+
 bool hasLayer()
 {
     if (!qGuiApp || !QGuiApplication::platformName().startsWith("wayland"))

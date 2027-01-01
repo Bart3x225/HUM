@@ -55,8 +55,13 @@ struct Scene {
     QQmlApplicationEngine engine;
     QQuickWindow *window = nullptr;
 
-    explicit Scene(QString file = "Main")
+    // On Omarchy every option is there; elsewhere some have nothing to control.
+    explicit Scene(QString file = "Main", bool omarchy = true)
     {
+        prefs.omarchy = omarchy;
+#ifndef Q_OS_WIN
+        prefs.hyprland = omarchy;
+#endif
         qApp->installTranslator(&translator);
         QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
         QObject::connect(&engine, &QQmlEngine::warnings, &engine, [this](const QList<QQmlError> &list) {
@@ -1168,6 +1173,35 @@ private slots:
         QCOMPARE(ui.prefs.cfg["palette"].toString(), "omarchy");
         QVERIFY(!ui.prefs.cfg["https"].toBool());
     }
+
+#ifndef Q_OS_WIN
+    void settingsWithoutOmarchy()
+    {
+        Scene ui("Settings", false);
+        QVERIFY(ui.window && QTest::qWaitForWindowExposed(ui.window));
+        ui.window->resize(1582, 1300);
+        QTest::qWait(60);
+        QVERIFY(!ui.item("paletteBox")->property("labels").toStringList().contains("Omarchy"));
+        QCOMPARE(ui.item("paletteBox")->property("count").toInt(), 8);
+        for (auto name : {"follow", "expandKey", "toggleKey"})
+            QVERIFY2(!ui.item(name)->isVisible(), name);
+        QVERIFY(ui.item("expandCommand")->property("text").toString().endsWith(" expand"));
+        QVERIFY(ui.item("toggleCommand")->isVisible());
+        ui.language("pl");
+        ui.capture("no-omarchy-pl");
+        // The list is shorter, yet each entry still saves its own value.
+        ui.item("paletteBox")->setProperty("currentIndex", 1);
+        ui.click("apply");
+        QCOMPARE(ui.prefs.cfg["palette"].toString(), "dusk");
+        QCOMPARE(ui.prefs.cfg["expandKey"].toString(), "SUPER+SHIFT+M");
+        // Settings brought over from Omarchy fall back to the cover's colors.
+        auto cfg = ui.prefs.cfg;
+        cfg["palette"] = "omarchy";
+        QVERIFY(ui.prefs.save(cfg));
+        ui.prefs.load();
+        QCOMPARE(ui.prefs.cfg["palette"].toString(), "cover");
+    }
+#endif
 
     void settingsCancel()
     {

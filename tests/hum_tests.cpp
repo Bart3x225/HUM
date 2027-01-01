@@ -219,6 +219,32 @@ private slots:
         QVERIFY(!timer->isActive());
     }
 
+    void startsHiddenUntilSomethingPlays()
+    {
+        const QVariantMap playing {{"playing", true}}, paused {{"playing", false}, {"title", "Song"}};
+        for (bool autoHide : {true, false}) {
+            Backend b;
+            b.put("cfg", QVariantMap {{"autoHide", autoHide}});
+            b.awaitMedia();
+            b.put("media", paused);
+            QCOMPARE(b.data["mode"].toString(), "hidden");
+            b.put("media", playing);
+            QCOMPARE(b.data["mode"].toString(), "compact");
+            b.command("toggle"); // Hidden by hand stays hidden.
+            b.put("media", paused);
+            b.put("media", playing);
+            QCOMPARE(b.data["mode"].toString(), "hidden");
+        }
+        Backend b;
+        b.put("media", playing);
+        b.awaitMedia();
+        QCOMPARE(b.data["mode"].toString(), "compact");
+        Backend shown;
+        shown.awaitMedia();
+        shown.command("toggle");
+        QCOMPARE(shown.data["mode"].toString(), "compact");
+    }
+
     void newOptions()
     {
         QTemporaryDir d;
@@ -395,7 +421,7 @@ private slots:
     void themeFallsBack() {
         QTemporaryDir dir;
         Theme theme(dir.path());
-        QCOMPARE(theme.accent(), QColor("#FFD60A"));
+        QCOMPARE(theme.accent(), QColor("#a78bfa"));
         QCOMPARE(theme.accentForeground(), QColor("black"));
         QVERIFY(!theme.light());
         QCOMPARE(theme.radius(), 0);

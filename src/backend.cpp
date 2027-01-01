@@ -14,11 +14,11 @@ Backend::Backend(QObject *parent) : QObject(parent)
 void Backend::syncIdle()
 {
     const auto cfg = data.value("cfg").toMap();
-    const bool waiting = cfg.value("autoHide", true).toBool()
-        && !data.value("media").toMap().value("playing").toBool();
-    if (data.value("mode") != "hidden") automatic = false;
-    if (!waiting && automatic) {
-        automatic = false;
+    const bool playing = data.value("media").toMap().value("playing").toBool();
+    const bool waiting = cfg.value("autoHide", true).toBool() && !playing;
+    if (data.value("mode") != "hidden") automatic = pending = false;
+    if ((!waiting && automatic) || (playing && pending)) {
+        automatic = pending = false;
         data["mode"] = "compact";
     }
     if (!waiting || data.value("mode") == "hidden") {
@@ -27,6 +27,13 @@ void Backend::syncIdle()
     }
     const int delay = 60000 * qBound(1, cfg.value("idleMinutes", 5).toInt(), 60);
     if (!idle.isActive() || idle.interval() != delay) idle.start(delay);
+}
+
+void Backend::awaitMedia()
+{
+    pending = data.value("mode") == "hidden";
+    syncIdle();
+    emit changed();
 }
 
 void Backend::put(QString k, QVariant v)

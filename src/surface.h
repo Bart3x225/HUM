@@ -16,6 +16,9 @@ namespace LayerShellQt { class Window; }
 struct xcb_connection_t;
 
 bool hasLayer();
+#ifndef Q_OS_WIN
+bool needsX11();
+#endif
 // How saved positions and focus reports name a monitor.
 QString screenKey(const QScreen *screen);
 

@@ -203,6 +203,24 @@ private slots:
         }
     }
 
+    void letsTheInstallerUnpackAnArchive()
+    {
+        for (const QByteArray result : {"0", "1"}) {
+            Setup t;
+            const auto script = t.dir.filePath("bin/install.sh");
+            Setup::write(script, "[ \"$1\" = --update ] && cp \"$2\" \"$(dirname \"$0\")/got\"; exit " + result + "\n");
+            t.updater = std::make_unique<Updater>(t.b, t.dir.path(), Updater::Target {t.program, "asset", script}, &t.net);
+            QSignalSpy restart(t.updater.get(), &Updater::restart);
+            t.updater->check();
+            t.net.replies.last()->done(release("99.0.0", "archive", "archive"));
+            t.net.replies.last()->done("archive");
+            t.b.command("update");
+            QCOMPARE(Setup::read(t.dir.filePath("bin/got")), QByteArray("archive"));
+            QCOMPARE(restart.size(), result == "0" ? 1 : 0);
+            QCOMPARE(t.state(), result == "0" ? "ready" : "page");
+        }
+    }
+
     void changedAfterTheDownload()
     {
         Setup t;
