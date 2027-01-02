@@ -24,6 +24,7 @@ Item {
         textFormat: Text.PlainText
     }
     FontMetrics { id: metrics; font: caption.font }
+    readonly property real shownWidth: Math.min(width, metrics.advanceWidth(text))
 
     property string previous
     property var letters: []

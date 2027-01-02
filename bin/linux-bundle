@@ -104,6 +104,7 @@ if max(need) > (2, 35):
 
 # License texts. HUM itself is MIT; Qt and the KDE libraries are used under the LGPL.
 put(project / "LICENSE", out / "licenses/HUM.txt")
+put(project / "share/fonts/MinecraftHUM-OFL.txt", out / "licenses/MinecraftHUM-OFL.txt")
 for folder in (Path("/cache/src") if "HUM_CACHE" not in os.environ else Path(os.environ["HUM_CACHE"]) / "src").glob("*/LICENSES"):
     for file in folder.iterdir():
         put(file, out / "licenses" / folder.parent.name / file.name)

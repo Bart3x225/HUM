@@ -15,7 +15,23 @@ Item {
     property string errorText
     readonly property bool motion: cfg.motion !== false
     readonly property real pulse: motion ? Math.min(1, Math.max(0, frame.pulse || 0)) : 0
-    readonly property string face: cfg.fontFamily || "Noto Sans"
+    // The composer of Minecraft's music brings the game's font along.
+    readonly property bool minecraft: /(^|[^a-z0-9])c418($|[^a-z0-9])/i.test(media.artist || "")
+    readonly property string face: minecraft ? "Minecraft HUM" : cfg.fontFamily || "Noto Sans"
+    // The DJ on Spotify is talking: no cover and no title, just the logo and a voice.
+    readonly property bool talking: !!media.speech && !!media.playing && !hint && !errorText
+    // Whether there is sound to draw. Short gaps, as between two songs, do not count.
+    readonly property bool loud: (frame.bars || []).some(bar => bar > 0.02)
+    property bool sounding: loud
+    onLoudChanged: {
+        if (loud) { silence.stop(); sounding = true }
+        else silence.restart()
+    }
+    Timer {
+        id: silence
+        interval: card.media.playing ? 2500 : 450
+        onTriggered: card.sounding = false
+    }
     readonly property var colors: ({
         dusk:   ["#241e3d", "#faf5ff", "#c2a6ff"],
         lagoon: ["#082a34", "#e4fffc", "#59e5d1"],
@@ -39,7 +55,7 @@ Item {
     readonly property color ink: colors ? colors[1] : manual ? cfg.fg : cover ? "white" : theme.foreground
     readonly property color base: colors ? colors[0] : manual ? cfg.bg : cover ? (vivid ? Qt.hsla(tint.hslHue, 0.32 + 0.45 * chroma, 0.2, 1) : Qt.tint(tint, "#b4000000")) : theme.background
     readonly property color accent: colors ? colors[2] : manual ? cfg.accent : cover ? (vivid ? Qt.hsla(tint.hslHue, 0.55 + 0.4 * chroma, 0.68, 1) : Qt.tint(tint, "#77ffffff")) : theme.accent
-    readonly property bool hasArt: !!art.image
+    readonly property bool hasArt: !!art.image && !talking
     LayoutMirroring.enabled: Qt.locale(translator.language).textDirection === Qt.RightToLeft
     LayoutMirroring.childrenInherit: true
 
@@ -183,30 +199,50 @@ Item {
             }
         }
     }
-    Column {
+    // Beside the bars, or in the middle of the card once they are gone.
+    component Label: MorphText {
+        motion: card.motion && card.opacity > 0
+        width: card.sounding ? 160 : 188
+        color: card.ink
         anchors.left: parent.left
-        anchors.leftMargin: 66
-        width: 160
+        anchors.leftMargin: card.sounding ? 66 : 160 - shownWidth / 2
+        Behavior on anchors.leftMargin { NumberAnimation { duration: card.motion ? 260 : 0; easing.type: Easing.InOutCubic } }
+    }
+    Column {
+        objectName: "labels"
+        width: parent.width
         y: Math.round((64 - height) / 2)
         spacing: 2
-        MorphText {
+        opacity: card.talking ? 0 : 1
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: card.motion ? 180 : 0 } }
+        Label {
             label: "track"
-            motion: card.motion && card.opacity > 0
-            width: parent.width
             text: card.media.title || card.media.desktop || "HUM"
-            color: card.ink
             font { family: card.face; pixelSize: 14; weight: Font.DemiBold }
         }
-        MorphText {
+        Label {
             label: "artist"
             motion: card.motion && card.opacity > 0 && !card.errorText && !card.hint
-            width: parent.width
             text: card.errorText || card.hint || card.media.artist || (card.media.title ? card.media.desktop : "")
                   || (card.media.desktop ? (card.media.playing ? qsTr("Playing") : qsTr("Paused")) : qsTr("No player"))
-            color: card.ink
             opacity: card.errorText || card.hint ? 1 : 0.74
             font { family: card.face; pixelSize: 12 }
         }
+    }
+    SpeechWave {
+        objectName: "speech"
+        anchors.left: parent.left
+        anchors.leftMargin: 66
+        y: 10
+        width: 237; height: 44
+        tone: card.accent; ink: card.ink
+        live: card.live && card.talking
+        heard: card.sounding
+        level: card.frame.level || 0
+        opacity: card.talking ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: card.motion ? 180 : 0 } }
     }
     Row {
         objectName: "spectrum"
@@ -215,6 +251,9 @@ Item {
         y: 14
         height: 36
         spacing: 3
+        opacity: card.sounding && !card.talking ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: card.motion ? 200 : 0 } }
         Repeater {
             model: 12
             Rectangle {

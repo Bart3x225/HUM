@@ -26,9 +26,10 @@ public:
         const auto cfg = b.data.value("cfg").toMap();
         const int mask = cfg.value("pulseBands", 3).toInt();
         const int sensitivity = cfg.value("pulseSensitivity", 150).toInt();
+        const bool peaks = cfg.value("pulsePeak").toBool();
         double peak = 0;
         for (auto i = frames > 4 ? frames - 1 : 0; i < frames; ++i) {
-            last = meter.feed(QByteArrayView(buffer).sliced(i * size, size), mask, sensitivity);
+            last = meter.feed(QByteArrayView(buffer).sliced(i * size, size), mask, sensitivity, peaks);
             peak = qMax(peak, last.value("pulse").toDouble());
         }
         if (!last.isEmpty()) last["pulse"] = peak;

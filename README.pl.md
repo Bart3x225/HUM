@@ -108,7 +108,7 @@ Uruchom `hum settings`. Domyślnie karta jest zaokrąglona, ma krycie 80% i kolo
 - **Ukrywaj po przerwie** chowa pasek po pięciu minutach bez odtwarzania według MPRIS. Możesz wybrać 1–60 minut albo wyłączyć tę funkcję. Wznowienie przywraca zwiniętą kartę, ale nie odsłania paska ukrytego ręcznie.
 - **Tekst piosenki na żywo** jest domyślnie wyłączony. Po włączeniu HUM wysyła tytuł, wykonawcę, album i długość widocznego utworu do [LRCLIB](https://lrclib.net/docs) przez HTTPS. Nie wymaga to logowania do Spotify ani zgody na pobieranie okładek. Na małym pasku widać bieżący wers, a po rozwinięciu także sąsiednie. Bez dopasowanego tekstu z czasami karta ma zwykły rozmiar.
 
-W **Ustawienia → Pasma pulsu** wybierz dowolne z 12 pasm lub użyj przycisków **Bas** (1–2, domyślnie), **Wszystkie** albo **Żadne**. Najedź na słupek, aby sprawdzić częstotliwości. **Czułość pulsu** (50–300%, domyślnie 150%) zmienia próg wykrywania i siłę impulsu, który steruje skalą karty i poświatą. Kliknij **Zastosuj**. W JSON `pulseBands` jest maską bitową od 0 do 4095, bit 0 to pierwszy słupek. `pulseSensitivity` jest niezależne od `sensitivity`.
+W **Ustawienia → Pasma pulsu** wybierz dowolne z 12 pasm lub użyj przycisków **Bas** (1–2, domyślnie), **Wszystkie** albo **Żadne**. Najedź na słupek, aby sprawdzić częstotliwości. **Czułość pulsu** (50–300%, domyślnie 150%) zmienia próg wykrywania i siłę impulsu, który steruje skalą karty i poświatą. **Peak** (domyślnie wyłączony) sprawia, że karta podskakuje tylko przy wyraźnych uderzeniach i równo opada przez około jedną miarę, więc drżący bas nią nie trzęsie. Kliknij **Zastosuj**. W JSON `pulseBands` jest maską bitową od 0 do 4095, bit 0 to pierwszy słupek. `pulseSensitivity` jest niezależne od `sensitivity`.
 
 ## Polecenia
 

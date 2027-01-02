@@ -267,7 +267,7 @@ private slots:
         QCOMPARE(bounds(), QRectF(surf.region));
         QCOMPARE(bounds().y(), 200.0);
         b.command("expand");
-        QCOMPARE(controls->y(), 127.0);
+        QCOMPARE(controls->y(), 63.0); // Lyrics go below them.
         for (int i = 0; i < 60 && !controls->isVisible(); ++i) {
             QVERIFY(bounds().bottom() <= w->height());
             QTest::qWait(10);
@@ -277,8 +277,8 @@ private slots:
         QCOMPARE(bounds(), QRectF(surf.region));
         QTRY_VERIFY(controls->isEnabled());
         QSignalSpy moved(&b, &Backend::moved);
-        QTest::mousePress(w, Qt::LeftButton, {}, {410, 140}); // lyric row, not header
-        QTest::mouseRelease(w, Qt::LeftButton, {}, {410, 140});
+        QTest::mousePress(w, Qt::LeftButton, {}, {410, 270}); // lyric row, not header
+        QTest::mouseRelease(w, Qt::LeftButton, {}, {410, 270});
         QVERIFY(moved.isEmpty());
         b.put("frame", QVariantMap{{"pulse", 1.0}});
         QTRY_VERIFY(card->scale() > 1.045);

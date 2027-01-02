@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(hum VERSION 0.4.0 LANGUAGES CXX)
+project(hum VERSION 0.5.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -98,5 +98,5 @@ else()
   install(TARGETS hum RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
   install(FILES share/hum.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
   install(FILES share/hum.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
-  install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/hum)
+  install(FILES LICENSE share/fonts/MinecraftHUM-OFL.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/hum)
 endif()

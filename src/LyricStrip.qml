@@ -7,6 +7,7 @@ Item {
     required property var lines
     required property bool expanded
     required property real reveal
+    property real drop: 0 // Below the controls when the card is open.
     // Keep the last line on screen until the row has closed.
     property var shown: ({})
     onLinesChanged: if ((lines.index ?? -1) >= 0) shown = lines
@@ -18,7 +19,7 @@ Item {
     visible: !!hud.cfg.lyrics && cursor >= 0 && reveal > 0
     opacity: reveal
     clip: true
-    x: 14; y: 62; width: 292
+    x: 14; y: 62 + drop; width: 292
     property real rows: expanded ? 60 : 20
     height: Math.max(0, Math.min(rows, hud.height - y - 4))
     Behavior on rows { NumberAnimation { duration: strip.duration; easing.type: Easing.OutCubic } }

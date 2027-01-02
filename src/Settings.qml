@@ -45,7 +45,7 @@ ApplicationWindow {
         accent: accent.valid ? accent.text : initial.accent,
         radius: Math.round(radiusBox.value), opacity: Math.round(opacityBox.value),
         sensitivity: Math.round(gain.value),
-        pulseBands: bandMask, pulseSensitivity: Math.round(pulseGain.value),
+        pulseBands: bandMask, pulseSensitivity: Math.round(pulseGain.value), pulsePeak: peakBox.checked,
         expandKey: expandKey.combo, toggleKey: toggleKey.combo,
         lyrics: lyricsBox.checked, fontFamily: fontBox.displayText || initial.fontFamily,
         scale: Math.round(sizeSlider.value), autoHide: idleBox.checked, idleMinutes: Math.round(minutes.value),
@@ -438,7 +438,8 @@ ApplicationWindow {
                     onRunningChanged: if (!running) sample.beat = 0
                     onTriggered: {
                         sample.tick = (sample.tick + 1) % 26
-                        sample.beat = sample.tick === 0 ? 0.95 : sample.tick === 13 ? 0.55 : sample.beat * 0.68
+                        sample.beat = sample.tick === 0 ? 0.95 : sample.tick === 13 ? 0.55
+                                    : peakBox.checked ? Math.max(0, sample.beat - 0.08) : sample.beat * 0.68
                     }
                 }
             }
@@ -701,6 +702,12 @@ ApplicationWindow {
                         from: 50; to: 300; value: win.initial.pulseSensitivity
                         enabled: win.bandMask !== 0
                         opacity: enabled ? 1 : 0.5
+                    }
+                    Toggle {
+                        id: peakBox; objectName: "pulsePeak"
+                        text: "Peak"
+                        detail: qsTr("Jump on strong hits, then settle evenly with the tempo. Trembling bass does not shake the card.")
+                        checked: win.initial.pulsePeak
                     }
                 }
                 Tile {

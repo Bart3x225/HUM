@@ -65,6 +65,7 @@ while queue:
 
 # License texts of what is inside. HUM itself is MIT; Qt is used under the LGPL.
 put(project / "LICENSE", out / "licenses/HUM.txt")
+put(project / "share/fonts/MinecraftHUM-OFL.txt", out / "licenses/MinecraftHUM-OFL.txt")
 for folder in (prefix / "share/licenses").iterdir():
     if folder.name in {"nsis", "cppwinrt", "python", "sqlite", "freeglut", "vulkan-loader", "wineditline"}:
         continue

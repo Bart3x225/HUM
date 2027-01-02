@@ -40,6 +40,29 @@ class Meter {
     double pulse = 0;
     int cooldown = 0;
 
+    // Peak mode: only a hit that stands out from the last moments counts, so a
+    // trembling bass holds still. The pulse then falls in a straight line that ends
+    // about when the next beat is due.
+    static constexpr double step = samples / 48000.;
+    std::array<double, 12> held {}, kept {}; // The last high of each band, and how long ago.
+    double beat = .5, since = 10;
+    bool lastPeak = false;
+
+    void hit(double strength)
+    {
+        if (strength > pulse)
+            pulse = strength;
+        if (since < .25)
+            return; // Still the same hit.
+        if (since < 2) {
+            double gap = since;
+            while (gap > .9)
+                gap /= 2;
+            beat += .25 * (qMax(.3, gap) - beat);
+        }
+        since = 0;
+    }
+
 public:
     static constexpr int frameBytes = samples * sizeof(qint16);
 
@@ -61,9 +84,13 @@ public:
         lastMask = 0;
         pulse = 0;
         cooldown = 0;
+        held.fill(0);
+        kept.fill(0);
+        beat = .5;
+        since = 10;
     }
 
-    QVariantMap feed(QByteArrayView pcm, int mask = 4095, int sensitivity = 100)
+    QVariantMap feed(QByteArrayView pcm, int mask = 4095, int sensitivity = 100, bool peakMode = false)
     {
         if (pcm.size() != frameBytes)
             return {};
@@ -82,13 +109,14 @@ public:
         constexpr int edges[] = { 1, 2, 3, 5, 8, 12, 19, 30, 48, 76, 121, 192, 321 };
         QVariantList bars;
         bars.reserve(12);
-        if (mask != lastMask) {
+        if (mask != lastMask || peakMode != lastPeak) {
             pulse = 0;
             cooldown = 0;
             lastMask = mask;
+            lastPeak = peakMode;
         }
         const double gain = qBound(50, sensitivity, 300) / 100.;
-        double attack = 0;
+        double attack = 0, punch = 0;
         // A Hann window spreads a narrow tone into adjacent bins. Only a local
         // maximum can trigger a pulse; the displayed bars still use all bins.
         std::array<double, 322> amplitude {};
@@ -109,6 +137,16 @@ public:
                 const double strength = .8 + .35 * qMin(1., rise / (.04 + .28 * peak));
                 attack = qMax(attack, volume * strength * std::sqrt(gain));
             }
+            if ((mask & (1 << band)) && local * gain > .009 && peak > 1.35 * held[band] + .008 / gain)
+                punch = qMax(punch, std::sqrt(qMin(1., 2.475 * local) * gain));
+            // Trembling comes back within this time; beats do not.
+            kept[band] += step;
+            if (peak >= held[band]) {
+                held[band] = peak;
+                kept[band] = 0;
+            } else if (kept[band] > .12) {
+                held[band] = qMax(peak, held[band] * std::exp(-step / .3));
+            }
             avgRise[band] += .09 * (rise - avgRise[band]);
             previous[band] = peak;
             const double target = qMin(1., std::log1p(30 * peak) / 2.8);
@@ -121,7 +159,12 @@ public:
 
         if (cooldown > 0)
             --cooldown;
-        if (!cooldown && attack > 0) {
+        if (peakMode) {
+            since += step;
+            pulse = qMax(0., pulse - step / (.9 * beat));
+            if (punch > 0)
+                hit(qMin(1., punch));
+        } else if (!cooldown && attack > 0) {
             pulse = qMin(1., attack);
             cooldown = 4; // About 85 ms at 48 kHz, allowing dense repeated attacks.
         } else {

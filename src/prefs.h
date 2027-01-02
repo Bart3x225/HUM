@@ -16,12 +16,18 @@ class Prefs : public QObject {
 public:
     static QStringList availableFonts()
     {
+        // Built in, so that it is there on every system.
+        static const int pixel = QFontDatabase::addApplicationFont(":/MinecraftHUM.ttf");
+        const auto minecraft = QFontDatabase::applicationFontFamilies(pixel).value(0);
         auto all = QFontDatabase::families(QFontDatabase::Latin);
+        all.removeAll(minecraft);
         QStringList result;
         for (auto family : {"JetBrains Mono", "JetBrainsMono Nerd Font", "Noto Sans", "Inter", "Segoe UI", "DejaVu Sans"})
             if (all.removeAll(family)) result << family;
+        // Never first: the first one is the default.
+        if (result.isEmpty()) result << (all.isEmpty() ? QString("Sans Serif") : all.takeFirst());
+        if (!minecraft.isEmpty()) result << minecraft;
         result.append(all);
-        if (result.isEmpty()) result << "Sans Serif";
         return result;
     }
     QStringList fonts() const {
@@ -55,7 +61,7 @@ public:
     QFileSystemWatcher watch;
     const QVariantMap defaults { { "style", "rounded" }, { "palette", "cover" }, { "bg", "#191622" },
         { "fg", "#ffffff" }, { "accent", "#a78bfa" }, { "radius", 22 }, { "opacity", 80 }, { "sensitivity", 175 },
-        { "pulseBands", 3 }, { "pulseSensitivity", 150 },
+        { "pulseBands", 3 }, { "pulseSensitivity", 150 }, { "pulsePeak", false },
         { "autoHide", true }, { "idleMinutes", 5 }, { "scale", 100 },
         { "lyrics", false }, { "fontFamily", installed.first() },
         { "expandKey", expandDefault }, { "toggleKey", toggleDefault },
@@ -145,7 +151,7 @@ public:
             if (!QRegularExpression("^#[0-9a-fA-F]{6}\\z").match(c[k].toString()).hasMatch())
                 return false;
         for (auto k : { "motion", "hover", "https", "glow", "autoHide", "lyrics",
-                       "sparks", "dust", "ripple", "follow", "updates" })
+                       "sparks", "dust", "ripple", "follow", "updates", "pulsePeak" })
             if (c[k].typeId() != QMetaType::Bool)
                 return false;
         const int minutes = QJsonValue::fromVariant(c["idleMinutes"]).toInt();
@@ -205,7 +211,7 @@ public:
             return;
         }
         auto data = QJsonDocument::fromJson(f.readAll()).object().toVariantMap();
-        for (auto key : {"sensitivity", "expandKey", "toggleKey", "pulseBands", "pulseSensitivity",
+        for (auto key : {"sensitivity", "expandKey", "toggleKey", "pulseBands", "pulseSensitivity", "pulsePeak",
                          "autoHide", "idleMinutes", "fontFamily", "scale", "lyrics",
                          "glowStyle", "glowStrength", "glowSize", "glowReact", "sparks", "dust", "ripple",
                          "particleAmount", "follow", "language", "updates"})

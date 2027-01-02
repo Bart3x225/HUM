@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Rebuild share/fonts/MinecraftHUM.ttf from Idrees Hassan's Minecraft font (SIL OFL 1.1).
+
+usage: minecraft-font Minecraft.otf OUT.ttf      (needs fonttools)
+
+Adds the Polish letters and punctuation that the original lacks. The source is
+https://github.com/IdreesInc/Minecraft-Font, whose pixel is 2 units wide.
+"""
+import sys
+
+from fontTools.fontBuilder import FontBuilder
+from fontTools.pens.recordingPen import RecordingPen
+from fontTools.pens.transformPen import TransformPen
+from fontTools.pens.ttGlyphPen import TTGlyphPen
+from fontTools.ttLib import TTFont
+
+SCALE = 100
+source = TTFont(sys.argv[1])
+shapes, cmap = source.getGlyphSet(), dict(source.getBestCmap())
+
+
+def contours(char):
+    """Outlines of a character as lists of points."""
+    pen, result = RecordingPen(), []
+    shapes[cmap[ord(char)]].draw(pen)
+    for op, args in pen.value:
+        if op == "moveTo":
+            result.append([args[0]])
+        elif op == "lineTo":
+            result[-1].append(args[0])
+        elif op not in ("closePath", "endPath"):
+            raise SystemExit(f"{char}: unexpected {op}")
+    return result
+
+
+def width(char):
+    return source["hmtx"][cmap[ord(char)]][0]
+
+
+def move(shape, dx=0, dy=0):
+    return [[(x + dx, y + dy) for x, y in line] for line in shape]
+
+
+def dots(*places):
+    """Pixels by their lower left corner."""
+    return [[(x, y), (x + 2, y), (x + 2, y + 2), (x, y + 2)] for x, y in places]
+
+
+# Marks go one free row above the letter, as on the o and O with an accent.
+acute, high = dots((5, 12), (7, 14)), dots((5, 16), (7, 18))
+extra = {
+    "ą": (contours("a") + dots((9, -2)), width("a")),
+    "ę": (contours("e") + dots((7, -2)), width("e")),
+    "Ą": (contours("A") + dots((9, -2)), width("A")),
+    "Ę": (contours("E") + dots((9, -2)), width("E")),
+    "ż": (contours("z") + dots((5, 12)), width("z")),
+    "Ż": (contours("Z") + dots((5, 16)), width("Z")),
+    "ł": (move(contours("l"), 2) + dots((5, 8), (1, 6)), width("l") + 2),
+    "Ł": (move(contours("L"), 2) + dots((5, 8), (1, 6)), width("L") + 2),
+    "…": (contours(".") + move(contours("."), 4) + move(contours("."), 8), 13),
+    "–": (contours("-"), width("-")),
+    "—": (contours("-") + move(contours("-"), 6), width("-") + 6),
+    "’": (contours("'"), width("'")),
+    "‘": (contours("'"), width("'")),
+    "”": (contours('"'), width('"')),
+    "“": (contours('"'), width('"')),
+    "„": (contours(",") + move(contours(","), 4), width(",") + 4),
+}
+for small in "cnsz":
+    accented = {"c": "ćĆ", "n": "ńŃ", "s": "śŚ", "z": "źŹ"}[small]
+    extra[accented[0]] = (contours(small) + acute, width(small))
+    extra[accented[1]] = (contours(small.upper()) + high, width(small))
+
+order, glyphs, metrics = list(source.getGlyphOrder()), {}, {}
+
+
+def area(line):
+    return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(line, line[1:] + line[:1]))
+
+
+def build(shape):
+    pen = TTGlyphPen(None)
+    for line in shape:
+        points = [(x * SCALE, y * SCALE) for x, y in line]
+        pen.moveTo(points[0])
+        for point in points[1:]:
+            pen.lineTo(point)
+        pen.closePath()
+    return pen.glyph()
+
+
+solid = area(contours(".")[0]) > 0  # Direction in which the source draws filled shapes.
+for name in order:
+    pen = TTGlyphPen(None)
+    shapes[name].draw(TransformPen(pen, (SCALE, 0, 0, SCALE, 0, 0)))
+    glyphs[name], metrics[name] = pen.glyph(), source["hmtx"][name][0] * SCALE
+for char, (shape, advance) in extra.items():
+    name = f"uni{ord(char):04X}"
+    fixed = []
+    for line in shape:
+        added = len(line) == 4 and line[1] == (line[0][0] + 2, line[0][1])
+        fixed.append(line[::-1] if added and (area(line) > 0) != solid else line)
+    order.append(name)
+    glyphs[name], metrics[name], cmap[ord(char)] = build(fixed), advance * SCALE, name
+
+font = FontBuilder(18 * SCALE, isTTF=True)
+font.setupGlyphOrder(order)
+font.setupCharacterMap(cmap)
+font.setupGlyf(glyphs)
+font.setupHorizontalMetrics({name: (metrics[name], getattr(glyphs[name], "xMin", 0) or 0) for name in order})
+font.setupHorizontalHeader(ascent=20 * SCALE, descent=-4 * SCALE)
+font.setupOS2(sTypoAscender=20 * SCALE, sTypoDescender=-4 * SCALE, usWinAscent=20 * SCALE, usWinDescent=4 * SCALE,
+              sxHeight=10 * SCALE, sCapHeight=14 * SCALE, usWeightClass=400)
+font.setupNameTable({
+    "copyright": "Copyright (c) 2022, Idrees Hassan (https://github.com/IdreesInc/Minecraft-Font). "
+                 "Polish letters added for HUM, 2027.",
+    "familyName": "Minecraft HUM", "styleName": "Regular", "uniqueFontIdentifier": "HUM:Minecraft HUM",
+    "fullName": "Minecraft HUM", "version": "Version 1.100", "psName": "MinecraftHUM-Regular",
+    "licenseDescription": "This Font Software is licensed under the SIL Open Font License, Version 1.1.",
+    "licenseInfoURL": "https://openfontlicense.org"})
+font.setupPost()
+font.save(sys.argv[2])

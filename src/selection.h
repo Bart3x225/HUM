@@ -30,6 +30,15 @@ inline bool onPhone(const QString &id)
     return id.startsWith("org.mpris.MediaPlayer2.kdeconnect.");
 }
 
+// Between songs Spotify's DJ talks, as a track by "DJ X" called "Up next" in the
+// language of the app. Elsewhere, as in a browser, the title has to fit as well.
+inline bool djTalks(const QString &player, const QString &title, const QString &artist)
+{
+    return artist.trimmed().compare("DJ X", Qt::CaseInsensitive) == 0
+        && (player.contains("spotify", Qt::CaseInsensitive)
+            || QStringList {"up next", QStringLiteral("następnie")}.contains(title.trimmed().toLower()));
+}
+
 inline QVariantMap choose(const QMap<QString, QVariantMap> &players, const QString &current)
 {
     QString id;
@@ -71,12 +80,14 @@ inline QVariantMap choose(const QMap<QString, QVariantMap> &players, const QStri
     const qint64 length = qMax<qint64>(0, meta.value("mpris:length").toLongLong());
     const auto rawVolume = p.value("Volume");
     const double volume = rawVolume.typeId() == QMetaType::Double ? rawVolume.toDouble() : -1.0;
+    const auto title = meta.value("xesam:title").toString(), artist = meta.value("xesam:artist").toStringList().join(", ");
     return { { "id", id }, { "playing", playing }, { "desktop", desktop },
         { "stopped", p.value("PlaybackStatus") == "Stopped" },
         { "length", length }, { "canSeek", length > 0 && control && p.value("CanSeek").toBool() },
-        { "title", meta.value("xesam:title").toString() },
+        { "title", title },
+        { "speech", djTalks(id + ' ' + desktop, title, artist) },
         { "album", meta.value("xesam:album").toString() },
-        { "artist", meta.value("xesam:artist").toStringList().join(", ") },
+        { "artist", artist },
         { "track", trackId },
         { "url", meta.value("mpris:artUrl").toString() },
         { "play", control && p.value(playing ? "CanPause" : "CanPlay").toBool() },

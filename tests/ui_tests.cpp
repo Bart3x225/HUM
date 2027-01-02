@@ -243,6 +243,138 @@ private slots:
         QTRY_COMPARE(card->opacity(), 0.0);
     }
 
+    void silenceCentresTheTitle()
+    {
+        Scene ui;
+        QVERIFY(ui.window);
+        ui.populate();
+        auto media = ui.backend.data["media"].toMap();
+        media["playing"] = true;
+        ui.backend.put("media", media);
+        ui.backend.command("toggle");
+        ui.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        auto *card = ui.item("card");
+        auto *bars = ui.item("spectrum");
+        auto *line = ui.item("track")->parentItem();
+        auto centre = [&] { return line->x() + line->property("shownWidth").toReal() / 2; };
+        QTRY_COMPARE(line->x(), 66.0);
+        QVERIFY(bars->isVisible());
+        const auto sound = ui.backend.data["frame"];
+        // A gap between two songs changes nothing.
+        ui.backend.put("frame", QVariantMap {});
+        QTest::qWait(900);
+        QVERIFY(bars->isVisible());
+        ui.backend.put("frame", sound);
+        QTest::qWait(300);
+        QCOMPARE(line->x(), 66.0);
+        // No sound at all, as from a phone, does.
+        ui.backend.put("frame", QVariantMap {{"bars", QVariantList {0., 0.}}});
+        QTRY_VERIFY_WITH_TIMEOUT(!bars->isVisible(), 3500);
+        QTRY_VERIFY(qAbs(centre() - card->width() / 2) < 1);
+        QVERIFY(line->x() >= 66);
+        ui.capture("silent");
+        media["title"] = "A much longer title that cannot fit on the card";
+        ui.backend.put("media", media);
+        QTRY_VERIFY(line->x() >= 65.9 && line->x() < 68);
+        QVERIFY(line->x() + line->width() <= card->width());
+        ui.capture("silent-long");
+        ui.backend.put("frame", sound);
+        QTRY_VERIFY(bars->isVisible());
+        QTRY_COMPARE(line->x(), 66.0);
+        QVERIFY(line->x() + line->width() <= bars->x());
+        // Pausing counts as silence sooner.
+        media["playing"] = false;
+        ui.backend.put("media", media);
+        ui.backend.put("frame", QVariantMap {});
+        QTRY_VERIFY_WITH_TIMEOUT(!bars->isVisible(), 1200);
+    }
+
+    void djSpeaks()
+    {
+        Scene ui;
+        QVERIFY(ui.window);
+        ui.populate();
+        auto media = ui.backend.data["media"].toMap();
+        media["playing"] = true;
+        ui.backend.put("media", media);
+        ui.backend.command("expand");
+        ui.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        auto *wave = ui.item("speech");
+        auto *labels = ui.item("labels");
+        auto *cover = ui.item("artwork");
+        auto *badge = ui.item("badge");
+        QTRY_VERIFY(cover->isVisible() && !wave->isVisible());
+        auto dj = media;
+        dj["title"] = QStringLiteral("Następnie");
+        dj["artist"] = "DJ X";
+        dj["speech"] = true;
+        ui.backend.put("media", dj);
+        auto frame = ui.backend.data["frame"].toMap();
+        frame["level"] = 0.4;
+        ui.backend.put("frame", frame);
+        QTRY_VERIFY(wave->isVisible() && !labels->isVisible() && !ui.item("spectrum")->isVisible());
+        QVERIFY(!cover->isVisible() && badge->isVisible());
+        QCOMPARE(badge->width(), 44.0);
+        const auto phase = wave->property("phase").toReal();
+        QTRY_VERIFY(wave->property("phase").toReal() > phase);
+        ui.capture("dj");
+        // Louder speech makes taller lines; a phone without sound still gets some.
+        const auto loud = wave->property("swell").toReal();
+        frame["level"] = 0.05;
+        ui.backend.put("frame", frame);
+        QTRY_VERIFY(wave->property("swell").toReal() < loud / 2);
+        ui.backend.put("frame", QVariantMap {});
+        QTRY_VERIFY_WITH_TIMEOUT(!wave->property("heard").toBool(), 3500);
+        QVERIFY(wave->property("swell").toReal() > 0.15);
+        // Names of buttons must stay readable, and a paused DJ is not talking.
+        ui.backend.put("audioError", true);
+        QTRY_VERIFY(labels->isVisible() && !wave->isVisible());
+        ui.backend.put("audioError", false);
+        QTRY_VERIFY(wave->isVisible());
+        dj["playing"] = false;
+        ui.backend.put("media", dj);
+        QTRY_VERIFY(labels->isVisible() && !wave->isVisible());
+        ui.backend.put("media", media);
+        QTRY_VERIFY(cover->isVisible() && labels->isVisible());
+        QCOMPARE(ui.item("track")->property("text").toString(), "Night Crossing");
+    }
+
+    void minecraftFont()
+    {
+        Scene ui;
+        QVERIFY(ui.window);
+        QVERIFY(ui.prefs.fonts().contains("Minecraft HUM"));
+        QVERIFY(ui.prefs.defaults["fontFamily"] != "Minecraft HUM");
+        ui.populate();
+        ui.backend.command("expand");
+        ui.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        auto cfg = ui.prefs.cfg;
+        cfg["fontFamily"] = "Noto Sans";
+        QVERIFY(ui.prefs.save(cfg));
+        auto face = [&] { return ui.item("track")->property("font").value<QFont>().family(); };
+        QTRY_COMPARE(face(), "Noto Sans");
+        auto media = ui.backend.data["media"].toMap();
+        for (const QString artist : {"C418", "Lena Raine, C418", "c418 & Others"}) {
+            media["title"] = QStringLiteral("Zażółć gęślą jaźń");
+            media["artist"] = artist;
+            ui.backend.put("media", media);
+            QCOMPARE(face(), "Minecraft HUM");
+            QCOMPARE(QFontInfo(ui.item("elapsed")->property("font").value<QFont>()).family(), "Minecraft HUM");
+        }
+        ui.capture("minecraft");
+        for (const QString artist : {"XC418", "C4180", "Low Tide", ""}) {
+            media["artist"] = artist;
+            ui.backend.put("media", media);
+            QCOMPARE(face(), "Noto Sans");
+        }
+        cfg["fontFamily"] = "Minecraft HUM"; // It can also be chosen for good.
+        QVERIFY(ui.prefs.save(cfg));
+        QTRY_COMPARE(face(), "Minecraft HUM");
+    }
+
     void matchingLettersSlide()
     {
         Scene ui;
@@ -522,7 +654,10 @@ private slots:
             QTRY_COMPARE(card->height(), 440.0);
             QVERIFY(QRectF(QPointF(), ui.window->size()).contains(card->mapRectToScene(card->boundingRect())));
             auto *shelf = ui.item("playlists");
-            QVERIFY(shelf->isVisible() && shelf->y() + shelf->height() <= card->height());
+            auto *strip = ui.item("lyricsStrip");
+            QVERIFY(shelf->isVisible() && shelf->height() > 200);
+            QVERIFY(strip->isVisible() && shelf->y() + shelf->height() <= strip->y());
+            QVERIFY(strip->y() + strip->height() <= card->height());
         }
         ui.backend.command("safe");
         QVERIFY(!ui.backend.data["browse"].toBool());
@@ -716,11 +851,14 @@ private slots:
         }
         QCOMPARE(ui.window->property("bandMask").toInt(), 2049);
         slider->setProperty("value", 165);
+        QVERIFY(!ui.prefs.cfg["pulsePeak"].toBool());
+        ui.click("pulsePeak");
         ui.capture("pulse-pl");
         ui.click("apply");
         ui.prefs.load();
         QCOMPARE(ui.prefs.cfg["pulseBands"].toInt(), 2049);
         QCOMPARE(ui.prefs.cfg["pulseSensitivity"].toInt(), 165);
+        QVERIFY(ui.prefs.cfg["pulsePeak"].toBool());
         QCOMPARE(ui.prefs.cfg["sensitivity"].toInt(), 175);
         for (auto key : {"pulseBands", "pulseSensitivity"}) {
             auto invalid = ui.prefs.cfg;
@@ -791,7 +929,11 @@ private slots:
         QTRY_COMPARE(strip->property("activeText").toString(), "Line B");
         QTRY_COMPARE(card->height(), 208.0);
         QTRY_VERIFY(ui.item("controls")->isEnabled());
-        QVERIFY(ui.item("controls")->y() >= strip->y() + strip->height());
+        // The line goes below the controls, which stay where they are without one.
+        auto *controls = ui.item("controls");
+        QCOMPARE(controls->y(), 63.0);
+        QTRY_VERIFY(strip->height() >= 60 && strip->y() + strip->height() <= card->height());
+        QVERIFY(strip->y() >= controls->y() + controls->height());
         ui.capture("expanded-lyrics");
         ui.backend.command("expand");
         QTRY_COMPARE(card->height(), 88.0);

@@ -83,13 +83,14 @@ ApplicationWindow {
                 lines: win.s.lyrics || ({})
                 expanded: win.openPanel
                 reveal: win.words
+                drop: card.reveal * (80 + win.shelf)
             }
             HudControls {
                 id: controls
                 objectName: "controls"
                 hud: card
-                y: 63 + 64 * win.words
-                readonly property bool fits: card.height >= y + height
+                y: 63
+                readonly property bool fits: card.height >= y + height + 60 * win.words
                 opacity: win.openPanel && fits ? 1 : 0
                 enabled: win.openPanel && visible && opacity > 0.9
                 visible: fits && opacity > 0
@@ -100,7 +101,7 @@ ApplicationWindow {
                 hud: card
                 y: controls.y + 78
                 width: card.width
-                height: Math.max(0, card.height - y - 12)
+                height: Math.max(0, card.height - y - 12 - 64 * win.words)
                 visible: win.browsing && controls.visible && height > 0
                 enabled: controls.enabled
             }

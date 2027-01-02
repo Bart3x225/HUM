@@ -117,6 +117,7 @@ Open `hum settings` to preview changes. The default card is Rounded at 80% opaci
 - **Spectrum sensitivity** changes bar height, not audio volume (50–300%, default 175%).
 - **Pulse bands** selects which bars trigger the card's pulse and glow. Choose **Bass** (bands 1–2, the default), **All**, **None** or individual bars. Hover over a bar to see its frequency range.
 - **Pulse sensitivity** changes the trigger threshold and pulse strength independently of bar height (50–300%, default 150%).
+- **Peak** makes the card jump only on hits that stand out, then settle evenly in about one beat. Trembling bass no longer shakes it. Off by default.
 
 Click **Apply** to keep editing, **Ctrl+S** to save and close, or **Esc** to discard unapplied edits. **Allow HTTPS artwork** is on by default for new installations. HUM requests covers from URLs supplied by your player, so the image host can see your IP address. Turn this option off to use local artwork only. Updates preserve your choice.
 

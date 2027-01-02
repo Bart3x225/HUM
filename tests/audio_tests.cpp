@@ -129,6 +129,57 @@ printf '%s' '[{"index":4,"properties":{"application.name":"Discord"}},{"index":7
         QVERIFY(b.data["frame"].toMap()["pulse"].toDouble() > .7);
     }
 
+    void peakModeIgnoresTrembling()
+    {
+        constexpr int size = Meter::frameBytes / 2, seconds = 8;
+        constexpr double rate = 48000;
+        // Kicks at a tempo, and a steady bass whose loudness trembles nine times a second.
+        auto run = [&](double bpm, double kick, double bass, bool peakMode) {
+            Meter meter;
+            QList<double> pulses;
+            for (int frame = 0; frame < seconds * rate / size; ++frame) {
+                QByteArray pcm(Meter::frameBytes, Qt::Uninitialized);
+                for (int i = 0; i < size; ++i) {
+                    const double t = (frame * size + i) / rate;
+                    const double into = bpm ? std::fmod(t, 60 / bpm) : 0;
+                    const double value = kick * std::exp(-into * 14) * std::sin(2 * M_PI * 62 * into)
+                        + bass * (.75 + .25 * std::sin(2 * M_PI * 9 * t)) * std::sin(2 * M_PI * 50 * t);
+                    qToLittleEndian(qint16(32000 * qBound(-1., value, 1.)), pcm.data() + 2 * i);
+                }
+                pulses << meter.feed(pcm, 3, 150, peakMode).value("pulse").toDouble();
+            }
+            return pulses.mid(pulses.size() / 4); // Skip the start, where anything is a hit.
+        };
+        auto jumps = [](const QList<double> &pulses) {
+            int count = 0;
+            for (int i = 2; i < pulses.size(); ++i)
+                count += pulses[i - 1] <= pulses[i - 2] && pulses[i] > pulses[i - 1] + .03;
+            return count;
+        };
+        const double heard = seconds * .75;
+        const auto trembling = run(0, 0, .5, true);
+        QVERIFY2(jumps(run(0, 0, .5, false)) > 10, "the old way has to shake, or this proves nothing");
+        QCOMPARE(jumps(trembling), 0);
+        QCOMPARE(*std::max_element(trembling.begin(), trembling.end()), 0.);
+        for (double bpm : {80., 120., 174.}) {
+            for (double bass : {0., .22}) {
+                const auto pulses = run(bpm, .75, bass, true);
+                const double beats = heard * bpm / 60;
+                const auto what = QString("%1 bpm, bass %2: %3 jumps for %4 beats").arg(bpm).arg(bass).arg(jumps(pulses)).arg(beats);
+                // A beat may drown in the bass now and then; a wrong jump is worse.
+                QVERIFY2(jumps(pulses) >= .9 * beats - 1 && jumps(pulses) <= beats + 1.5, qPrintable(what));
+                QVERIFY(*std::max_element(pulses.begin(), pulses.end()) > .7);
+                // It falls by the same amount every time.
+                QList<double> falls;
+                for (int i = pulses.size() / 2; i < pulses.size(); ++i) // Once the tempo is known.
+                    if (pulses[i] > 0 && pulses[i] < pulses[i - 1])
+                        falls << pulses[i - 1] - pulses[i];
+                const auto [low, high] = std::minmax_element(falls.begin(), falls.end());
+                QVERIFY2(*high - *low < .012, qPrintable(what));
+            }
+        }
+    }
+
     void softHitAndBatchedFrames()
     {
         auto soft = tone(2);

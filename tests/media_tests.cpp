@@ -928,6 +928,21 @@ private slots:
         QVERIFY(!state().value("prev").toBool());
     }
 
+    void recognizesTheDj()
+    {
+        auto talks = [](const QString &id, const QString &title, const QString &artist) {
+            const QVariantMap meta {{"xesam:title", title}, {"xesam:artist", QStringList {artist}}};
+            return choose({{"org.mpris.MediaPlayer2." + id, {{"PlaybackStatus", "Playing"}, {"Metadata", meta}}}}, "").value("speech").toBool();
+        };
+        QVERIFY(talks("spotify", "Up next", "DJ X"));
+        QVERIFY(talks("spotify", QStringLiteral("Następnie"), "DJ X"));
+        QVERIFY(talks("spotify", "In any other language", "DJ X"));
+        QVERIFY(talks("chromium.instance7", QStringLiteral("Następnie"), "DJ X"));
+        QVERIFY(!talks("chromium.instance7", "Some song", "DJ X"));
+        QVERIFY(!talks("spotify", "Up next", "Somebody"));
+        QVERIFY(!talks("spotify", "DJ X", "DJ Xavier"));
+    }
+
     void selectPlaying()
     {
         QMap<QString, QVariantMap> p {

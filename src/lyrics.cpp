@@ -141,7 +141,7 @@ void Lyrics::fetch(const QVariantMap &media)
     const auto title = media.value("title").toString().trimmed();
     const auto album = media.value("album").toString().trimmed();
     const double duration = media.value("length").toLongLong() / 1000000.0;
-    if (artist.isEmpty() || title.isEmpty() || qRound64(duration) <= 0
+    if (media.value("speech").toBool() || artist.isEmpty() || title.isEmpty() || qRound64(duration) <= 0
         || artist.size() > 512 || title.size() > 512 || album.size() > 512)
         return;
     if (!quiet.hasExpired()) {
