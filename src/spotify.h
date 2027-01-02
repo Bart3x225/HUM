@@ -19,14 +19,21 @@ class QNetworkRequest;
 struct SpotifyAccount {
     QString client, refresh, access;
     qint64 expires = 0; // Of the access token, in UTC seconds.
+    QString scope = {}; // What the user allowed, separated by spaces.
     bool connected() const { return !client.isEmpty() && !refresh.isEmpty(); }
+    // Sign-ins made before HUM 0.6 do not cover the liked songs.
+    bool library() const
+    {
+        const auto allowed = scope.split(' ');
+        return allowed.contains("user-library-read") && allowed.contains("user-library-modify");
+    }
     bool take(const QJsonObject &token);
     static SpotifyAccount load(const QString &file);
     bool save(const QString &file) const;
 };
 
-// Runs in the HUD: lists playlists and starts songs. It asks Spotify for nothing
-// until the list is opened.
+// Runs in the HUD: lists playlists, starts songs and likes the one that plays. It
+// asks Spotify for nothing until the card is expanded.
 class Spotify final : public QObject {
     Q_OBJECT
 public:
@@ -37,10 +44,16 @@ private:
     void reload();
     void sync();
     void handle(const QString &verb, int index);
-    void fetch();
-    void play(int position, const QString &device = {});
+    void fetch(std::function<void()> then = {});
+    void playLiked(int index);
+    void play(const QJsonObject &body, const QString &device = {});
+    void follow();
+    void lookUp();
+    void check(const QString &id);
+    void toggleLike();
+    void showLike(bool on, const QString &error = {});
     void send(const QByteArray &verb, const QString &path, const QJsonObject &body, Done done, bool again = false);
-    void refresh(std::function<void()> then);
+    void refresh(std::function<void(int status)> then);
     void fail(const QString &code);
     QString problem(int status, const QJsonObject &body) const;
 
@@ -52,9 +65,15 @@ private:
     Library::Page home; // The playlists, kept while one of them is open.
     QElapsedTimer age;
     QDeadlineTimer quiet; // Spotify's Retry-After covers the whole app.
-    QList<std::function<void()>> waiting; // Requests held back by a token refresh.
+    QList<std::function<void(int)>> waiting; // Requests held back by a token refresh.
     quint64 serial = 0; // Replies for a list that is no longer shown are dropped.
     bool open = false;
+
+    QString tune, track; // What plays, and its Spotify id once that is known.
+    QTimer settle, complaint; // Skipping through songs must not cost a request each.
+    QElapsedTimer checked;
+    quint64 seek = 0;
+    bool expanded = false, saving = false;
 };
 
 // Runs in the settings window: signs in through the browser with PKCE, so no

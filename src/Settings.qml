@@ -763,18 +763,21 @@ ApplicationWindow {
                     }
                 }
                 Tile {
-                    id: spotifyTile; slot: 8; title: "Spotify · beta"
+                    id: spotifyTile; slot: 8; title: "Spotify"
                     readonly property var link: backend.s.spotify || ({})
                     readonly property bool waiting: link.phase === "waiting"
+                    readonly property bool linked: !!link.connected && !waiting
+                    readonly property bool outdated: linked && !link.library
                     Caption {
                         objectName: "spotifyStatus"
                         Layout.fillWidth: true
-                        text: spotifyTile.link.connected ? qsTr("Connected. The list button on the expanded card opens your playlists.")
+                        text: spotifyTile.outdated ? qsTr("Connected, but without your liked songs. Connect again to allow them.")
+                            : spotifyTile.linked ? qsTr("Connected. The expanded card has your playlists and a heart for the current song.")
                             : spotifyTile.waiting ? qsTr("Approve HUM in your browser and keep this window open.")
                             : qsTr("Choose playlists and songs on the card. Needs Spotify Premium and your own free Spotify app.")
                     }
                     ColumnLayout {
-                        visible: !spotifyTile.link.connected && !spotifyTile.waiting
+                        visible: !spotifyTile.linked && !spotifyTile.waiting
                         Layout.fillWidth: true
                         spacing: 6
                         Caption {
@@ -836,12 +839,19 @@ ApplicationWindow {
                         })[spotifyTile.link.error] || ""
                     }
                     ActionButton {
+                        objectName: "spotifyAgain"
+                        visible: spotifyTile.outdated
+                        primary: true
+                        text: qsTr("Connect again")
+                        onClicked: backend.library.ask("connect", -1, spotifyTile.link.client || "")
+                    }
+                    ActionButton {
                         id: connectButton; objectName: "spotifyButton"
-                        primary: !spotifyTile.link.connected && !spotifyTile.waiting
+                        primary: !spotifyTile.linked && !spotifyTile.waiting
                         enabled: !primary || !!clientField.text.trim()
                         opacity: enabled ? 1 : 0.5
-                        text: spotifyTile.link.connected ? qsTr("Disconnect") : spotifyTile.waiting ? qsTr("Cancel") : qsTr("Connect")
-                        onClicked: backend.library.ask(spotifyTile.link.connected ? "disconnect" : spotifyTile.waiting ? "cancel" : "connect", -1, clientField.text)
+                        text: spotifyTile.linked ? qsTr("Disconnect") : spotifyTile.waiting ? qsTr("Cancel") : qsTr("Connect")
+                        onClicked: backend.library.ask(spotifyTile.linked ? "disconnect" : spotifyTile.waiting ? "cancel" : "connect", -1, clientField.text)
                     }
                 }
                 Tile {

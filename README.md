@@ -74,9 +74,11 @@ Both commands can start HUM. `hum toggle` and `hum start` then wait for music be
 
 Drag the expanded card by its header. The monitor icon moves it to the next screen. The upper slider seeks through the track; the lower one changes only the player's volume. Click the tray icon to toggle the card, or right-click for settings and quit. Hiding the card keeps the tray icon available.
 
-## Spotify playlists (beta)
+## Spotify playlists and liked songs
 
 With Spotify connected, the expanded card gets a list button. It opens your playlists: pick one, then click a song, or use the round button to play the whole list. Everything works with the mouse, so your game keeps the keyboard.
+
+**Liked Songs** is at the top of the list. The heart beside the title of the expanded card adds the current song to them or removes it. It also works for Spotify on your phone through KDE Connect, if the phone uses the same account.
 
 Spotify only lets individual developers serve a handful of people, so each HUM user connects through their own free Spotify app. You need Spotify Premium.
 
@@ -86,8 +88,10 @@ Spotify only lets individual developers serve a handful of people, so each HUM u
 
 - Spotify must be open on some device. If nothing is playing, HUM prefers the Spotify on this computer.
 - Spotify does not share the songs of playlists it made itself. HUM can still try to play them as a whole.
+- Liked songs play from the one you click, up to 100 at a time.
+- Connected before HUM 0.6? Click **Connect again** in **Settings → Spotify** once to allow liked songs.
 - Spotify asks you to connect again every six months.
-- HUM asks Spotify for your playlists only when you open the list. The sign-in is kept in `~/.local/state/hum/spotify.json`, readable only by you; on Windows it is also encrypted for your account. **Disconnect** deletes it from HUM. To withdraw access completely, remove the app in your Spotify account as well.
+- HUM asks Spotify for your playlists only when you open the list, and whether you like the current song only while the card is expanded. The sign-in is kept in `~/.local/state/hum/spotify.json`, readable only by you; on Windows it is also encrypted for your account. **Disconnect** deletes it from HUM. To withdraw access completely, remove the app in your Spotify account as well.
 
 ## Updates
 

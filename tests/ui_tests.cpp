@@ -680,6 +680,66 @@ private slots:
         QTRY_COMPARE(card->height(), 208.0);
     }
 
+    void heartBesideTheTitle()
+    {
+        Scene ui;
+        QVERIFY(ui.window);
+        ui.populate();
+        ui.backend.command("expand");
+        ui.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        auto *heart = ui.item("heart");
+        auto *title = ui.item("track")->parentItem();
+        auto *card = ui.item("card");
+        QTRY_VERIFY(ui.item("play")->isEnabled());
+        QVERIFY(!heart->isVisible());
+        ui.backend.put("like", QVariantMap {{"on", false}});
+        QVERIFY(heart->isVisible());
+        QTest::qWait(400);
+        auto left = [&](QQuickItem *i) { return i->mapRectToItem(card, i->boundingRect()).left(); };
+        auto fits = [&] {
+            return left(heart) >= left(title) + title->property("shownWidth").toReal()
+                && (!ui.item("spectrum")->isVisible() || left(heart) + heart->width() <= left(ui.item("spectrum")))
+                && left(heart) + heart->width() <= card->width();
+        };
+        QVERIFY(fits());
+        ui.capture("heart-off");
+        QSignalSpy asked(&ui.backend.library, &Library::asked), moved(&ui.backend, &Backend::moved);
+        ui.click("heart");
+        QCOMPARE(asked.size(), 1);
+        QCOMPARE(asked.takeFirst().first().toString(), "like");
+        QVERIFY(moved.isEmpty()); // The header around it still drags the card.
+        const auto corner = card->mapToScene({30, 30}).toPoint();
+        QTest::mousePress(ui.window, Qt::LeftButton, {}, corner);
+        QTest::mouseRelease(ui.window, Qt::LeftButton, {}, corner);
+        QCOMPARE(moved.size(), 1);
+        QVERIFY(asked.isEmpty());
+        ui.backend.put("like", QVariantMap {{"on", true}});
+        auto media = ui.backend.data["media"].toMap();
+        media["title"] = "A much longer title that cannot fit on the card";
+        ui.backend.put("media", media);
+        QTest::qWait(600);
+        QVERIFY(fits());
+        ui.capture("heart-long");
+        ui.backend.put("frame", QVariantMap {});
+        QTRY_VERIFY_WITH_TIMEOUT(!ui.item("spectrum")->isVisible(), 3500);
+        QTest::qWait(400);
+        QVERIFY(fits());
+        ui.capture("heart-silent");
+        ui.backend.put("like", QVariantMap {{"on", false}, {"error", "scope"}});
+        QCOMPARE(ui.item("artist")->property("text").toString(), "Reconnect Spotify");
+        ui.backend.put("like", QVariantMap {{"on", true}});
+        media["speech"] = true;
+        media["playing"] = true;
+        ui.backend.put("media", media);
+        QVERIFY(!heart->isVisible());
+        media["speech"] = false;
+        ui.backend.put("media", media);
+        QVERIFY(heart->isVisible());
+        ui.backend.command("expand");
+        QVERIFY(!heart->isVisible()); // The compact card lets clicks through.
+    }
+
     void spotifySettings()
     {
         Scene ui("Settings");
@@ -708,7 +768,18 @@ private slots:
         QTest::qWait(50);
         ui.click("spotifyButton");
         QCOMPARE(asked.takeFirst().first().toString(), "cancel");
-        ui.backend.put("spotify", QVariantMap {{"connected", true}});
+        // Signed in before the liked songs: offer to connect again, keep the old access.
+        ui.backend.put("spotify", QVariantMap {{"connected", true}, {"library", false}, {"client", "abc123"}});
+        QTest::qWait(50);
+        ui.capture("spotify-again-pl");
+        ui.click("spotifyAgain");
+        QCOMPARE(asked.takeFirst(), QVariantList({"connect", -1, "abc123"}));
+        ui.backend.put("spotify", QVariantMap {{"connected", true}, {"phase", "waiting"}});
+        QTest::qWait(50);
+        ui.click("spotifyButton");
+        QCOMPARE(asked.takeFirst().first().toString(), "cancel");
+        ui.backend.put("spotify", QVariantMap {{"connected", true}, {"library", true}});
+        QVERIFY(!ui.item("spotifyAgain")->isVisible());
         QTest::qWait(50);
         ui.capture("spotify-on-pl");
         ui.click("spotifyButton");

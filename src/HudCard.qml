@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls
+import QtQuick.Shapes
 
 // Settings uses this same card with a stationary sample, without input handlers.
 Item {
@@ -13,6 +15,9 @@ Item {
     property var frame: ({})
     property string hint
     property string errorText
+    property var like: ({}) // Empty unless the heart belongs beside the title.
+    readonly property bool hearted: like.on !== undefined && !talking
+    property alias heart: love
     readonly property bool motion: cfg.motion !== false
     readonly property real pulse: motion ? Math.min(1, Math.max(0, frame.pulse || 0)) : 0
     // The composer of Minecraft's music brings the game's font along.
@@ -209,6 +214,7 @@ Item {
         Behavior on anchors.leftMargin { NumberAnimation { duration: card.motion ? 260 : 0; easing.type: Easing.InOutCubic } }
     }
     Column {
+        id: labels
         objectName: "labels"
         width: parent.width
         y: Math.round((64 - height) / 2)
@@ -217,7 +223,9 @@ Item {
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: card.motion ? 180 : 0 } }
         Label {
+            id: title
             label: "track"
+            width: (card.sounding ? 160 : 188) - 26 * card.hearted
             text: card.media.title || card.media.desktop || "HUM"
             font { family: card.face; pixelSize: 14; weight: Font.DemiBold }
         }
@@ -228,6 +236,41 @@ Item {
                   || (card.media.desktop ? (card.media.playing ? qsTr("Playing") : qsTr("Paused")) : qsTr("No player"))
             opacity: card.errorText || card.hint ? 1 : 0.74
             font { family: card.face; pixelSize: 12 }
+        }
+    }
+    AbstractButton {
+        id: love
+        objectName: "heart"
+        readonly property bool on: card.like.on === true
+        visible: card.hearted
+        x: title.x + title.shownWidth + 3
+        y: labels.y + title.y + (title.height - height) / 2
+        width: 24; height: 24
+        focusPolicy: Qt.NoFocus
+        hoverEnabled: true
+        text: on ? qsTr("Remove from Liked Songs") : qsTr("Add to Liked Songs")
+        Accessible.name: text
+        Accessible.checkable: true
+        Accessible.checked: on
+        onClicked: backend.library.ask("like")
+        opacity: down ? 0.6 : 1
+        background: null
+        contentItem: Item {
+            Shape {
+                anchors.centerIn: parent
+                width: 20; height: 20
+                scale: love.hovered ? 0.92 : 0.8
+                Behavior on scale { NumberAnimation { duration: card.motion ? 120 : 0 } }
+                antialiasing: true
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    fillColor: love.on ? card.accent : "transparent"
+                    strokeColor: love.on ? card.accent : card.ink
+                    strokeWidth: 1.8
+                    joinStyle: ShapePath.RoundJoin
+                    PathSvg { path: "M10 17C4.5 13 2 10.2 2 7A4.1 4.1 0 0 1 10 5.2A4.1 4.1 0 0 1 18 7C18 10.2 15.5 13 10 17Z" }
+                }
+            }
         }
     }
     SpeechWave {
