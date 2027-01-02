@@ -321,10 +321,23 @@ private slots:
         QTRY_VERIFY(wave->property("phase").toReal() > phase);
         ui.capture("dj");
         // Louder speech makes taller lines; a phone without sound still gets some.
+        QTRY_VERIFY(wave->property("swell").toReal() > 0.9);
         const auto loud = wave->property("swell").toReal();
         frame["level"] = 0.05;
         ui.backend.put("frame", frame);
         QTRY_VERIFY(wave->property("swell").toReal() < loud / 2);
+        // With the player turned down the same voice moves the lines just as much.
+        wave->setProperty("recent", 0.02);
+        qreal low = 1, high = 0;
+        for (int i = 0; i < 30; ++i) {
+            frame["level"] = i % 10 < 5 ? 0.02 : 0.002;
+            ui.backend.put("frame", frame);
+            QTest::qWait(40);
+            if (i < 10) continue;
+            low = qMin(low, wave->property("swell").toReal());
+            high = qMax(high, wave->property("swell").toReal());
+        }
+        QVERIFY2(high > 0.85 && low < 0.45, qPrintable(QString("%1 to %2").arg(low).arg(high)));
         ui.backend.put("frame", QVariantMap {});
         QTRY_VERIFY_WITH_TIMEOUT(!wave->property("heard").toBool(), 3500);
         QVERIFY(wave->property("swell").toReal() > 0.15);
