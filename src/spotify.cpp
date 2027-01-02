@@ -24,7 +24,8 @@
 namespace {
 constexpr qint64 limit = 8 * 1024 * 1024;
 const QString accounts = "https://accounts.spotify.com/";
-const QString liked = "*liked"; // Stands for the liked songs, which are no playlist.
+// Lists that are no playlist on Spotify.
+const QString liked = "*liked", queued = "*queue", found = "*search", pickable = "*pick";
 
 // Linux keeps the tokens in a file only its owner can read. Windows also ties
 // them to the signed-in user, since the portable folder may sit anywhere.
@@ -144,6 +145,10 @@ Spotify::Spotify(Backend &owner, const QString &path, QNetworkAccessManager *man
     settle.setSingleShot(true);
     settle.setInterval(350);
     connect(&settle, &QTimer::timeout, this, &Spotify::lookUp);
+    connect(&b, &Backend::action, this, [this](const QString &name) { if (name == "like") likeNow(); });
+    notice.setSingleShot(true);
+    notice.setInterval(2500);
+    connect(&notice, &QTimer::timeout, this, [this] { b.put("notice", QString()); });
     complaint.setSingleShot(true);
     complaint.setInterval(4000);
     connect(&complaint, &QTimer::timeout, this, [this] {
@@ -160,6 +165,7 @@ void Spotify::reload()
         // HUM stores its own renewals at once, so this is another sign-in or none.
         // Nothing of the previous account may stay on the card.
         account = next;
+        me.clear();
         tune.clear();
         track.clear();
         ++seek;
@@ -180,6 +186,13 @@ void Spotify::sync()
 {
     follow();
     const bool now = b.data.value("browse").toBool();
+    if (!now && b.library.page.id == pickable) {
+        ++serial;
+        b.library.show(home);
+        b.library.report(false);
+    }
+    // Only the search needs the keyboard; the game has it at all other times.
+    b.put("typing", now && b.library.page.id == found);
     if (now == open)
         return;
     open = now;
@@ -187,8 +200,14 @@ void Spotify::sync()
         handle("home", -1);
 }
 
-void Spotify::handle(const QString &verb, int index)
+void Spotify::handle(const QString &verb, int index, const QString &text)
 {
+    auto enter = [this](const QString &id, const QString &title) {
+        ++serial;
+        if (!b.library.inside())
+            home = b.library.page;
+        b.library.show({id, title, {}, 0, false});
+    };
     auto &list = b.library;
     const auto &rows = list.page.rows;
     if (verb == "home") {
@@ -196,15 +215,42 @@ void Spotify::handle(const QString &verb, int index)
         list.show({});
         fetch();
     } else if (verb == "open" && !list.inside() && index >= 0 && index < rows.size()) {
-        ++serial;
-        home = list.page;
         const auto chosen = rows.at(index);
-        list.show({chosen.id, chosen.name, {}, 0, false});
+        enter(chosen.id, chosen.name);
         fetch();
+    } else if (verb == "upnext") {
+        enter(queued, tr("Up next"));
+        fetch();
+    } else if (verb == "search") {
+        term.clear();
+        enter(found, tr("Search"));
+        list.report(false);
+        b.put("mode", "pinned"); // Leaving with the pointer must not end the typing.
+        sync();
+    } else if (verb == "find" && list.page.id == found) {
+        if (text.trimmed() == term)
+            return;
+        term = text.trimmed().left(200);
+        enter(found, tr("Search"));
+        list.report(false);
+        if (!term.isEmpty())
+            fetch();
+    } else if (verb == "pick") {
+        pick();
+    } else if (verb == "choose" && list.page.id == pickable && index >= 0 && index < rows.size()) {
+        choose(rows.at(index));
+    } else if (verb == "queue" && index >= 0 && index < rows.size() && !rows.at(index).uri.isEmpty()) {
+        enqueue(rows.at(index).uri);
     } else if (verb == "back" && list.inside()) {
         ++serial;
+        const bool picking = list.page.id == pickable;
         list.show(home);
         list.report(false);
+        if (picking)
+            b.put("browse", false); // The heart opened it.
+        else if (!age.isValid())
+            handle("home", -1);
+        sync();
     } else if (verb == "more" && list.more() && !list.loading()) {
         fetch();
     } else if (verb == "retry") {
@@ -214,6 +260,10 @@ void Spotify::handle(const QString &verb, int index)
             return;
         if (list.page.id == liked)
             return playLiked(qMax(0, index));
+        if (list.page.id == found && index >= 0 && !rows.at(index).uri.isEmpty())
+            return play({{"uris", QJsonArray {rows.at(index).uri}}});
+        if (list.page.id.startsWith('*'))
+            return;
         QJsonObject body {{"context_uri", "spotify:playlist:" + list.page.id}};
         if (index >= 0)
             body["offset"] = QJsonObject {{"position", rows.at(index).position}};
@@ -247,31 +297,37 @@ void Spotify::fetch(std::function<void()> then)
     const int offset = b.library.page.offset;
     if (id == liked && !account.library())
         return fail("login");
-    const auto path = (id.isEmpty() ? QString("me/playlists") : id == liked ? QString("me/tracks") : "playlists/" + id + "/items") + QString("?limit=50&offset=%1").arg(offset);
-    send("GET", path, {}, [this, id, offset, then, mine = serial](int status, const QJsonObject &body) {
+    const bool lists = id.isEmpty() || id == pickable;
+    const auto page = QString("limit=50&offset=%1").arg(offset);
+    const auto path = lists ? "me/playlists?" + page : id == liked ? "me/tracks?" + page : id == queued ? QString("me/player/queue")
+        : id == found ? QString("search?type=track&limit=10&offset=%1&q=").arg(offset) + QString::fromLatin1(QUrl::toPercentEncoding(term))
+        : "playlists/" + id + "/items?" + page;
+    send("GET", path, {}, [this, id, offset, then, lists, mine = serial](int status, const QJsonObject &reply) {
         if (mine != serial)
             return;
         if (status != 200) {
             // Spotify hides the contents of its own playlists, but can still play them.
-            const bool hidden = !id.isEmpty() && id != liked && (status == 404 || (status == 403 && !body.isEmpty()));
-            fail(hidden ? "hidden" : problem(status, body));
+            const bool hidden = !id.isEmpty() && !id.startsWith('*') && (status == 404 || (status == 403 && !reply.isEmpty()));
+            fail(hidden ? "hidden" : problem(status, reply));
             return;
         }
         static const QRegularExpression safeId("^[A-Za-z0-9]{1,64}$");
-        const auto items = body.value("items").toArray();
+        const auto body = id == found ? reply.value("tracks").toObject() : reply;
+        const auto items = body.value(id == queued ? "queue" : "items").toArray();
         QList<Library::Row> rows;
         if (id.isEmpty() && !offset)
             rows << Library::Row {liked, tr("Liked Songs"), {}, 0};
         for (int i = 0; i < items.size(); ++i) {
             const auto entry = items.at(i).toObject();
-            if (id.isEmpty()) {
+            if (lists) {
                 const auto key = entry.value("id").toString();
-                if (safeId.match(key).hasMatch())
+                const bool mine = entry.value("owner").toObject().value("id").toString() == me || entry.value("collaborative").toBool();
+                if (safeId.match(key).hasMatch() && (id.isEmpty() || mine))
                     rows << Library::Row {key, entry.value("name").toString(),
                         entry.value("owner").toObject().value("display_name").toString(), offset + i};
                 continue;
             }
-            auto song = entry.value("item").toObject();
+            auto song = id == queued || id == found ? entry : entry.value("item").toObject();
             if (song.isEmpty())
                 song = entry.value("track").toObject();
             const auto name = song.value("name").toString();
@@ -283,14 +339,74 @@ void Spotify::fetch(std::function<void()> then)
             artists.removeAll(QString());
             if (artists.isEmpty())
                 artists << song.value("show").toObject().value("name").toString();
-            rows << Library::Row {song.value("id").toString(), name, artists.join(", "), offset + i};
+            static const QRegularExpression playable("^spotify:(track|episode):[A-Za-z0-9]{1,64}$");
+            const auto uri = song.value("uri").toString();
+            rows << Library::Row {song.value("id").toString(), name, artists.join(", "), offset + i, playable.match(uri).hasMatch() ? uri : QString()};
         }
         b.library.append(rows, offset + int(items.size()), !items.isEmpty() && body.value("next").isString());
         b.library.report(false);
         if (id.isEmpty())
             age.start();
+        if (id == pickable && !b.library.rowCount() && b.library.more())
+            return fetch(); // A page of other people's playlists.
         if (then)
             then();
+    });
+}
+
+// Holding the heart: choose a playlist for the song that plays.
+void Spotify::pick()
+{
+    if (!account.complete())
+        return showLike(b.data.value("like").toMap().value("on").toBool(), "scope");
+    if (track.isEmpty())
+        return;
+    picked = "spotify:track:" + track;
+    ++serial;
+    if (!b.library.inside())
+        home = b.library.page;
+    b.library.show({pickable, tr("Add to a playlist"), {}, 0, false});
+    b.library.report(true);
+    b.put("browse", true);
+    if (!me.isEmpty())
+        return fetch();
+    // Only your own playlists and shared ones take songs.
+    send("GET", "me", {}, [this, mine = serial](int status, const QJsonObject &body) {
+        if (mine != serial)
+            return;
+        me = body.value("id").toString();
+        if (status != 200 || me.isEmpty())
+            fail(problem(status, body));
+        else
+            fetch();
+    });
+}
+
+void Spotify::choose(const Library::Row &list)
+{
+    if (b.library.loading())
+        return; // A double click must not add the song twice.
+    b.library.report(true);
+    send("POST", "playlists/" + list.id + "/items", {{"uris", QJsonArray {picked}}}, [this, mine = serial](int status, const QJsonObject &body) {
+        const bool ok = status >= 200 && status < 300;
+        if (ok)
+            tell("added");
+        if (mine != serial)
+            return;
+        if (ok)
+            handle("back", -1);
+        else
+            fail(problem(status, body));
+    });
+}
+
+void Spotify::enqueue(const QString &uri)
+{
+    send("POST", "me/player/queue?uri=" + QString::fromLatin1(QUrl::toPercentEncoding(uri)), {}, [this](int status, const QJsonObject &body) {
+        if (status >= 200 && status < 300)
+            tell("queued");
+        else
+            fail(status == 404 ? "device" : problem(status, body));
     });
 }
 
@@ -421,7 +537,7 @@ void Spotify::refresh(std::function<void(int)> then)
 void Spotify::follow()
 {
     const auto mode = b.data.value("mode").toString();
-    if (!account.connected() || (mode != "pinned" && mode != "hover")) {
+    if (!account.connected() || (mode != "pinned" && mode != "hover" && !wish)) {
         expanded = false;
         return;
     }
@@ -438,6 +554,14 @@ void Spotify::follow()
         return;
     ++seek;
     if (now != tune) {
+        if (wish && !tune.isEmpty()) {
+            wish = false; // Never like the song after the one meant.
+            if (mode != "pinned" && mode != "hover") {
+                tune.clear();
+                expanded = false;
+                return;
+            }
+        }
         tune = now;
         track.clear();
         b.put("like", QVariantMap());
@@ -455,7 +579,7 @@ void Spotify::lookUp()
     checked.start();
     if (!account.library()) {
         if (!tune.section('\n', 0, 0).contains("kdeconnect"))
-            showLike(false); // A click explains what is missing.
+            showLike(false, std::exchange(wish, false) ? "scope" : ""); // A click explains what is missing.
         return;
     }
     static const QRegularExpression known("^(?:/com/spotify/track/|spotify:track:)([A-Za-z0-9]{1,64})$");
@@ -468,6 +592,8 @@ void Spotify::lookUp()
         if (mine == seek && status == 200 && item.value("type").toString() == "track" && safe.match(id).hasMatch()
             && item.value("name").toString().compare(title, Qt::CaseInsensitive) == 0)
             check(id);
+        else if (mine == seek && std::exchange(wish, false))
+            tell("nothing");
     });
 }
 
@@ -475,10 +601,20 @@ void Spotify::check(const QString &id)
 {
     send("GET", "me/library/contains?uris=spotify%3Atrack%3A" + id, {}, [this, id, mine = seek](int status, const QJsonObject &body) {
         const auto answer = body.value("items").toArray();
-        if (mine != seek || status != 200 || answer.isEmpty())
+        if (mine != seek)
+            return;
+        const bool asked = std::exchange(wish, false);
+        if (status != 200 || answer.isEmpty()) {
+            if (asked)
+                tell(status == 401 || status == 403 ? "connect" : "failed");
             return; // No heart is better than a wrong one.
+        }
         track = id;
         showLike(answer.first().toBool());
+        if (asked && answer.first().toBool())
+            tell("already");
+        else if (asked)
+            toggleLike();
     });
 }
 
@@ -509,7 +645,33 @@ void Spotify::toggleLike()
         saving = false;
         if (id == track && (status < 200 || status >= 300))
             showLike(!on, status == 401 || status == 403 ? "scope" : "save");
+        else if (id == track && !expanded)
+            tell(on ? "liked" : "");
     });
+}
+
+// The shortcut works without opening the card, so it only ever adds: in the middle of
+// a game nobody sees that a song was already there.
+void Spotify::likeNow()
+{
+    if (!account.connected())
+        return tell("connect");
+    if (saving || wish)
+        return;
+    wish = true;
+    tune.clear();
+    follow();
+    settle.stop();
+    if (!tune.isEmpty())
+        return lookUp();
+    wish = false;
+    tell("nothing");
+}
+
+void Spotify::tell(const QString &text)
+{
+    b.put("notice", text);
+    notice.start();
 }
 
 SpotifyLogin::SpotifyLogin(Backend &owner, const QString &path, QNetworkAccessManager *manager)
@@ -535,7 +697,7 @@ SpotifyLogin::SpotifyLogin(Backend &owner, const QString &path, QNetworkAccessMa
 void SpotifyLogin::publish(const QString &phase, const QString &error)
 {
     const auto account = SpotifyAccount::load(file);
-    b.put("spotify", QVariantMap {{"connected", account.connected()}, {"library", account.library()}, {"client", client.isEmpty() ? account.client : client},
+    b.put("spotify", QVariantMap {{"connected", account.connected()}, {"library", account.complete()}, {"client", client.isEmpty() ? account.client : client},
         {"phase", phase}, {"error", error}, {"redirect", redirect()}});
 }
 
@@ -565,7 +727,7 @@ void SpotifyLogin::begin(const QString &id)
                                .toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
     QUrlQuery query {{"client_id", client}, {"response_type", "code"},
         {"redirect_uri", QString::fromLatin1(QUrl::toPercentEncoding(redirect(server.serverPort())))}, {"state", state},
-        {"scope", "playlist-read-private%20playlist-read-collaborative%20user-read-playback-state%20user-modify-playback-state%20user-library-read%20user-library-modify"},
+        {"scope", "playlist-read-private%20playlist-read-collaborative%20user-read-playback-state%20user-modify-playback-state%20user-library-read%20user-library-modify%20playlist-modify-private%20playlist-modify-public"},
         {"code_challenge_method", "S256"}, {"code_challenge", QString::fromLatin1(challenge)}};
     QUrl url(accounts + "authorize");
     url.setQuery(query);

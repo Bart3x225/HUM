@@ -20,11 +20,15 @@ do
   local expand = chord("expandKey", "SUPER+SHIFT+M")
   local toggle = chord("toggleKey", "SUPER+SHIFT+CTRL+M")
   if expand == toggle then expand, toggle = "SUPER+SHIFT+M", "SUPER+SHIFT+CTRL+M" end
+  -- An empty one is turned off.
+  local like = not raw:match('"likeKey"%s*:%s*""') and chord("likeKey", "SUPER+SHIFT+L")
+  if like == expand or like == toggle then like = nil end
   local function bind(combo, title, action)
     local register = combo == "SUPER+SHIFT+M" and o.rebind or o.bind
     register((combo:gsub("%+", " + ")), title, home .. "/.local/bin/hum " .. action)
   end
   bind(expand, "HUM: rozwiń / zwiń", "expand")
   bind(toggle, "HUM: pokaż / ukryj", "toggle")
+  if like then bind(like, "HUM: polub utwór", "like") end
 end
 -- HUM end

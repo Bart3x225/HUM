@@ -477,6 +477,7 @@ void Surface::sync()
         region = next;
         applyInput();
     }
+    takeKeys(mode == "pinned" && backend.data.value("typing").toBool());
     if (mode == "hidden") {
         if (window.isVisible() && !fade.isActive())
             fade.start(145);
@@ -485,6 +486,43 @@ void Surface::sync()
         if (!window.isVisible())
             window.show();
     }
+}
+
+// The card never has the keyboard, except while you type into the search.
+void Surface::takeKeys(bool on)
+{
+    if (on == keys)
+        return;
+    keys = on;
+    window.setFlag(Qt::WindowDoesNotAcceptFocus, !on);
+    if (layer) {
+        layer->setKeyboardInteractivity(on ? Layer::KeyboardInteractivityExclusive : Layer::KeyboardInteractivityNone);
+        window.update();
+        return;
+    }
+#ifdef Q_OS_WIN
+    if (!desktop)
+        return;
+    if (on) {
+        before = quintptr(GetForegroundWindow());
+        window.requestActivate();
+    } else if (GetForegroundWindow() == HWND(window.winId())) {
+        SetForegroundWindow(HWND(before));
+    }
+#else
+    if (!xcb)
+        return;
+    // No window manager looks after this window, so hand over the focus by hand.
+    if (on) {
+        auto *focus = xcb_get_input_focus_reply(xcb, xcb_get_input_focus(xcb), nullptr);
+        before = focus ? focus->focus : 0;
+        std::free(focus);
+    }
+    const auto target = on ? xcb_window_t(window.winId()) : xcb_window_t(before);
+    if (target)
+        xcb_set_input_focus(xcb, XCB_INPUT_FOCUS_POINTER_ROOT, target, XCB_CURRENT_TIME);
+    xcb_flush(xcb);
+#endif
 }
 
 bool Surface::eventFilter(QObject *watched, QEvent *event)

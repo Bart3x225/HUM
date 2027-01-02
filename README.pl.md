@@ -6,7 +6,7 @@
 
 HUM to nakładka muzyczna na Linuksa i Windowsa. Zwinięta karta pokazuje tytuł utworu, okładkę i 12 pasm widma. Po rozwinięciu możesz sterować odtwarzaniem, przewijać utwór i zmieniać głośność odtwarzacza.
 
-**Do gier:** wyłącz domyślnie aktywną opcję „Rozwijaj po najechaniu”. Wtedy zwinięta karta przepuszcza kliknięcia i nie przejmuje fokusu klawiatury. Kliknij **Tryb gry**, aby zwinąć panel i tymczasowo zablokować rozwijanie po najechaniu. Aby wyłączyć tryb gry, naciśnij `Super+Shift+M` i kliknij ten sam przycisk (teraz z ikoną tarczy) lub odznacz **Tryb gry** w menu zasobnika. Wróci zapisane ustawienie rozwijania po najechaniu. Polecenie `hum safe` zawsze włącza tryb gry, nawet przy ponownym wywołaniu.
+**Do gier:** w grach z pierwszej osoby zwykle nic nie ustawiasz: wciskasz Esc i używasz karty. W grach, w których używasz kursora, kliknij na karcie **Tryb gry**, a kliknięcia będą przez nią przechodzić. Na Hyprlandzie i Windowsie HUM pamięta to osobno dla każdej aplikacji, więc inne gry się nie zmienią (**Ustawienia → Zachowanie**). Aby go wyłączyć, rozwiń kartę skrótem i kliknij ten sam przycisk (teraz z ikoną tarczy) albo odznacz **Tryb gry** w menu zasobnika. `hum safe` włącza go wszędzie, na przykład z launchera gier.
 
 ## Linux
 
@@ -47,7 +47,7 @@ Pobierz instalator albo wersję przenośną ZIP z [Releases](https://github.com/
 
 - **Odtwarzanie:** utwór, okładka i sterowanie pochodzą z systemowych kontrolek multimediów, które obsługuje Spotify i większość przeglądarek.
 - **Dźwięk:** widmo słucha tylko procesu odtwarzacza (Windows 10 2004 lub nowszy), nigdy miksu systemowego ani mikrofonu.
-- **Skróty:** `Ctrl+Alt+M` rozwija lub zwija kartę, `Ctrl+Alt+Shift+M` pokazuje ją lub ukrywa. Zmienisz je w **Ustawieniach**.
+- **Skróty:** `Ctrl+Alt+M` rozwija lub zwija kartę, `Ctrl+Alt+Shift+M` pokazuje ją lub ukrywa, a `Ctrl+Alt+L` dodaje utwór ze Spotify do polubionych. Zmienisz je w **Ustawieniach**.
 - **Gry:** używaj trybu okna lub okna bez ramek. Wyłączny pełny ekran zasłania kartę. HUM niczego nie wstrzykuje do gier, ale żadna nakładka nie zagwarantuje reakcji każdego anti-cheata.
 - **Kolory:** paleta Windows zastępuje Omarchy i używa koloru akcentu oraz jasnego lub ciemnego trybu.
 
@@ -64,15 +64,17 @@ bin/windows-package build-windows ~/.cache/hum-windows/ucrt64
 
 Po skonfigurowaniu skrótów **Super+Shift+M** rozwija i zwija panel. **Super+Shift+Ctrl+M** pokazuje lub ukrywa kartę. Kliknij ikonę HUM w zasobniku, aby zmienić widoczność. Pod prawym przyciskiem znajdziesz ustawienia i zakończenie programu. Ukrycie karty nie usuwa ikony.
 
-Na Omarchy skopiuj blok z [share/hum-bindings.lua](share/hum-bindings.lua) do `~/.config/hypr/bindings.lua` zamiast poprzednich wpisów HUM i wykonaj `hyprctl reload`. Blok zakłada instalację w `~/.local` i przejmuje Super+Shift+M od programu muzycznego. Sprawdź najpierw `omarchy menu keybindings --print`. W **Ustawienia → Skróty klawiszowe** wpisz kombinacje z Super, Ctrl lub Alt, opcjonalnie Shift oraz literą, cyfrą lub F1–F24. Zapis zmienionych skrótów przeładowuje Hyprland. Po zmianie obu skrótów na inne poprzednie przypisanie Super+Shift+M wraca. Na innych pulpitach, w tym X11, przypisz `hum expand` i `hum toggle` w ustawieniach klawiatury. Pełne polecenia pokazują **Ustawienia → Skróty klawiszowe**.
+Na Omarchy skopiuj blok z [share/hum-bindings.lua](share/hum-bindings.lua) do `~/.config/hypr/bindings.lua` zamiast poprzednich wpisów HUM i wykonaj `hyprctl reload`. Blok zakłada instalację w `~/.local` i przejmuje Super+Shift+M od programu muzycznego. Sprawdź najpierw `omarchy menu keybindings --print`. W **Ustawienia → Skróty klawiszowe** wpisz kombinacje z Super, Ctrl lub Alt, opcjonalnie Shift oraz literą, cyfrą lub F1–F24. Zapis zmienionych skrótów przeładowuje Hyprland. Po zmianie obu skrótów na inne poprzednie przypisanie Super+Shift+M wraca. Na innych pulpitach, w tym X11, przypisz `hum expand`, `hum toggle` i `hum like` w ustawieniach klawiatury. Pełne polecenia pokazują **Ustawienia → Skróty klawiszowe**.
 
 W rozwiniętym widoku przeciągnij nagłówek, aby przesunąć kartę. Ikona monitora przenosi ją na kolejny ekran. Górny pasek pokazuje czas utworu i pozwala przewijać, dolny zmienia głośność odtwarzacza, nie całego systemu. Funkcje zależą od obsługi MPRIS przez odtwarzacz. **Czułość słupków** (50–300%, domyślnie 175%) zmienia tylko wizualizację, nie głośność muzyki.
 
 ## Playlisty i polubione utwory ze Spotify
 
-Po połączeniu ze Spotify na rozwiniętej karcie pojawia się przycisk listy. Otwiera Twoje playlisty: wybierz jedną i kliknij piosenkę albo włącz całość okrągłym przyciskiem. Wszystko działa myszką, więc klawiatura zostaje w grze.
+Po połączeniu ze Spotify na rozwiniętej karcie pojawia się przycisk listy. Otwiera Twoje playlisty: wybierz jedną i kliknij piosenkę albo włącz całość okrągłym przyciskiem. Wszystko poza szukaniem działa myszką, więc klawiatura zostaje w grze. **+** przy piosence dodaje ją do kolejki.
 
-Na górze listy są **Polubione utwory**. Serduszko obok tytułu na rozwiniętej karcie dodaje do nich bieżący utwór albo go usuwa. Działa też dla Spotify na telefonie przez KDE Connect, jeśli telefon używa tego samego konta.
+Na górze listy są **Polubione utwory**. Serduszko obok tytułu na rozwiniętej karcie dodaje do nich bieżący utwór albo go usuwa. Działa też dla Spotify na telefonie przez KDE Connect, jeśli telefon używa tego samego konta. Przytrzymaj serduszko, aby dodać utwór do swojej playlisty.
+
+`Super+Shift+L` (na Windowsie `Ctrl+Alt+L`) dodaje bieżący utwór do polubionych bez rozwijania karty. Dwie ikony nad playlistami otwierają **Następne**, czyli kolejkę, oraz **Szukaj**. Karta przejmuje klawiaturę tylko przy otwartym szukaniu, a Escape ją oddaje.
 
 Spotify pozwala prywatnym twórcom obsłużyć tylko kilka osób, dlatego każdy łączy HUM przez własną, darmową aplikację Spotify. Potrzebujesz Spotify Premium.
 
@@ -83,9 +85,18 @@ Spotify pozwala prywatnym twórcom obsłużyć tylko kilka osób, dlatego każdy
 - Spotify musi być otwarte na jakimś urządzeniu. Jeśli nic nie gra, HUM wybiera najpierw Spotify na tym komputerze.
 - Spotify nie udostępnia listy piosenek z playlist, które samo tworzy. HUM może spróbować włączyć je w całości.
 - Polubione grają od klikniętego utworu, do 100 naraz.
-- Połączono przed HUM 0.6? Kliknij raz **Połącz ponownie** w **Ustawienia → Spotify**, aby zezwolić na polubione.
+- Połączono przed HUM 0.7? Kliknij raz **Połącz ponownie** w **Ustawienia → Spotify**, aby zezwolić na dodawanie do playlist.
 - Co sześć miesięcy Spotify wymaga ponownego połączenia.
-- HUM pobiera playlisty dopiero po otwarciu listy, a polubienie bieżącego utworu sprawdza tylko przy rozwiniętej karcie. Dane logowania są w `~/.local/state/hum/spotify.json` i może je odczytać tylko Twoje konto, a na Windowsie są też zaszyfrowane. **Rozłącz** usuwa je z HUM. Aby całkiem cofnąć dostęp, usuń też aplikację na swoim koncie Spotify.
+- HUM pobiera playlisty dopiero po otwarciu listy, a polubienie bieżącego utworu sprawdza tylko przy rozwiniętej karcie lub po użyciu skrótu. Tekst wpisany w szukaniu trafia do Spotify. Dane logowania są w `~/.local/state/hum/spotify.json` i może je odczytać tylko Twoje konto, a na Windowsie są też zaszyfrowane. **Rozłącz** usuwa je z HUM. Aby całkiem cofnąć dostęp, usuń też aplikację na swoim koncie Spotify.
+
+## Karta na streamie
+
+Włącz **Ustawienia → Transmisja**, zapisz i dodaj adres jako źródło o rozmiarze 720 × 208:
+
+- **OBS:** źródło **Przeglądarka** z adresem `http://127.0.0.1:8899/`. Jeśli jest puste na komputerze z dwiema kartami graficznymi, wyłącz w OBS **Ustawienia → Zaawansowane → sprzętową akcelerację źródła przeglądarki** i uruchom OBS ponownie.
+- **TikTok LIVE Studio:** źródło **Link** z adresem `http://hum.bartserver.eu:8899/`. Ta nazwa prowadzi tylko do Twojego komputera, bo LIVE Studio odrzuca adresy lokalne. Jeśli źródło jest puste, router może blokować takie nazwy. Dodaj wtedy wiersz `127.0.0.1 hum.bartserver.eu` do pliku `C:\Windows\System32\drivers\etc\hosts`.
+
+Tło jest przezroczyste, a karta wygląda tak jak u Ciebie. Pojawia się, gdy gra muzyka, nawet jeśli ukryjesz HUM na swoim ekranie. Stronę otworzą tylko programy na Twoim komputerze.
 
 ## Aktualizacje
 
@@ -121,7 +132,8 @@ W **Ustawienia → Pasma pulsu** wybierz dowolne z 12 pasm lub użyj przycisków
 | `hum start` | Uruchom zwiniętą kartę. Nie zmieniaj stanu już działającej aplikacji. |
 | `hum toggle` | Pokaż / ukryj. Pierwsze użycie uruchamia HUM, a karta czeka na muzykę. |
 | `hum expand` | Przypnij kontrolki / zwiń. Przeciągnij nagłówek, aby przenieść kartę. |
-| `hum safe` | Zwiń i zablokuj hover w bieżącym procesie. |
+| `hum safe` | Włącz tryb gry dla wszystkich aplikacji, aż go wyłączysz. |
+| `hum like` | Dodaj bieżący utwór ze Spotify do polubionych. Nigdy go nie usuwa. |
 | `hum screen` | Następny monitor, pozycja zapamiętana osobno. |
 | `hum settings` | Ustawienia, Ctrl+S zapisuje, Esc zamyka bez zapisu. |
 | `hum prev`, `hum play`, `hum next` | Transport MPRIS. |

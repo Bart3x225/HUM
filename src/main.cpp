@@ -14,10 +14,12 @@
 
 #include "art.h"
 #include "backend.h"
+#include "games.h"
 #include "lyrics.h"
 #include "prefs.h"
 #include "remote.h"
 #include "spotify.h"
+#include "stream.h"
 #include "surface.h"
 #include "theme.h"
 #include "translator.h"
@@ -181,7 +183,7 @@ static int run(int argc, char* argv[])
     speak();
 #ifdef Q_OS_WIN
     if (prefsOnly && !shot)
-        prefs.setOccupied(Hotkeys::occupied({prefs.cfg["expandKey"].toString(), prefs.cfg["toggleKey"].toString()}));
+        prefs.setOccupied(Hotkeys::occupied({prefs.cfg["expandKey"].toString(), prefs.cfg["toggleKey"].toString(), prefs.cfg["likeKey"].toString()}));
 #endif
     if (prefsOnly && !shot && !qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE")) {
         auto *query = new QProcess(&prefs);
@@ -198,6 +200,7 @@ static int run(int argc, char* argv[])
     std::unique_ptr<Players> players;
     std::unique_ptr<Audio> audio;
     std::unique_ptr<Spotify> spotify;
+    std::unique_ptr<Stream> stream;
     std::unique_ptr<SpotifyLogin> spotifyLogin;
 
     QQmlApplicationEngine engine;
@@ -208,6 +211,7 @@ static int run(int argc, char* argv[])
     std::unique_ptr<Surface> surface;
     std::unique_ptr<Tray> tray;
     std::unique_ptr<Focus> focus;
+    std::unique_ptr<Games> games;
     std::unique_ptr<Updater> updater;
 #ifdef Q_OS_WIN
     std::unique_ptr<Hotkeys> hotkeys;
@@ -231,12 +235,14 @@ static int run(int argc, char* argv[])
                 qWarning() << "HUM: cannot create state directory";
             surface = std::make_unique<Surface>(*w, backend, dir + "/position.ini");
             focus = std::make_unique<Focus>(backend);
+            games = std::make_unique<Games>(backend, dir + "/games.ini");
             art = std::make_unique<Art>(backend);
             players = std::make_unique<Players>(backend);
             auto *lyrics = new Lyrics(backend);
             lyrics->setParent(&backend);
             audio = std::make_unique<Audio>(backend);
             spotify = std::make_unique<Spotify>(backend, dir + "/spotify.json");
+            stream = std::make_unique<Stream>(backend, w->findChild<QObject *>("card"));
             QObject::connect(&backend, &Backend::action, &app, [](QString c) {
                 if (c == "settings" && !QProcess::startDetached(QCoreApplication::applicationFilePath(), { "settings" }))
                     qWarning() << "HUM: cannot start settings";
@@ -269,9 +275,9 @@ static int run(int argc, char* argv[])
                         tray->tell(QObject::tr("HUM is running"), QObject::tr("The card appears when you play something."));
                 });
 #ifdef Q_OS_WIN
-            hotkeys = std::make_unique<Hotkeys>([&backend](int key) { backend.command(key ? "toggle" : "expand"); });
+            hotkeys = std::make_unique<Hotkeys>([&backend](int key) { backend.command(QStringList {"expand", "toggle", "like"}.value(key)); });
             auto bind = [&prefs, &hotkeys, &tray] {
-                const auto failed = hotkeys->set({prefs.cfg["expandKey"].toString(), prefs.cfg["toggleKey"].toString()});
+                const auto failed = hotkeys->set({prefs.cfg["expandKey"].toString(), prefs.cfg["toggleKey"].toString(), prefs.cfg["likeKey"].toString()});
                 if (!failed.isEmpty() && tray)
                     tray->tell("HUM · " + failed.join(", "), QObject::tr("This shortcut is already in use."));
             };

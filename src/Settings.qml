@@ -29,8 +29,9 @@ ApplicationWindow {
     readonly property var languages: ["auto", "en", "pl", "da"]
     readonly property bool manual: palettes[paletteBox.currentIndex] === "manual"
     readonly property bool invalid: manual && !(bg.valid && fg.valid && accent.valid)
-    readonly property bool badKeys: !expandKey.combo || !toggleKey.combo || expandKey.combo === toggleKey.combo
-    readonly property bool conflict: expandKey.busy || toggleKey.busy
+    readonly property bool badKeys: expandKey.bad || toggleKey.bad || likeKey.bad || expandKey.combo === toggleKey.combo
+                                    || (!!likeKey.combo && [expandKey.combo, toggleKey.combo].includes(likeKey.combo))
+    readonly property bool conflict: expandKey.busy || toggleKey.busy || (likeKey.busy && likeKey.combo !== initial.likeKey)
     property bool failed: false
     property bool applied: false
     // Keep an edit in progress intact when the file watcher reports a previous save.
@@ -46,7 +47,8 @@ ApplicationWindow {
         radius: Math.round(radiusBox.value), opacity: Math.round(opacityBox.value),
         sensitivity: Math.round(gain.value),
         pulseBands: bandMask, pulseSensitivity: Math.round(pulseGain.value), pulsePeak: peakBox.checked,
-        expandKey: expandKey.combo, toggleKey: toggleKey.combo,
+        expandKey: expandKey.combo, toggleKey: toggleKey.combo, likeKey: likeKey.combo,
+        stream: streamBox.checked, gameSafe: gameBox.checked,
         lyrics: lyricsBox.checked, fontFamily: fontBox.displayText || initial.fontFamily,
         scale: Math.round(sizeSlider.value), autoHide: idleBox.checked, idleMinutes: Math.round(minutes.value),
         motion: motion.checked, glow: glow.checked, hover: hoverBox.checked, https: web.checked,
@@ -71,6 +73,18 @@ ApplicationWindow {
         else if (bottom > view.contentY + view.height) view.contentY = bottom - view.height
     }
 
+    // Shows a friend's look in the preview; only Save keeps it.
+    function wear(look: var) {
+        styleBox.currentIndex = styles.indexOf(look.style)
+        paletteBox.currentIndex = palettes.indexOf(look.palette)
+        bg.text = look.bg; fg.text = look.fg; accent.text = look.accent
+        radiusBox.value = look.radius; opacityBox.value = look.opacity
+        fontBox.currentIndex = prefs.fonts.indexOf(look.fontFamily)
+        glow.checked = look.glow; glowBox.currentIndex = glowStyles.indexOf(look.glowStyle)
+        glowStrength.value = look.glowStrength; glowSize.value = look.glowSize; glowReact.value = look.glowReact
+        sparksBox.checked = look.sparks; dustBox.checked = look.dust; rippleBox.checked = look.ripple
+        amount.value = look.particleAmount
+    }
     function commit(closeAfter: bool) {
         if (invalid) {
             const bad = !bg.valid ? bg : !fg.valid ? fg : accent
@@ -79,7 +93,7 @@ ApplicationWindow {
             return
         }
         if (badKeys || conflict) {
-            const key = !expandKey.combo || expandKey.busy ? expandKey : toggleKey
+            const key = expandKey.bad || expandKey.busy ? expandKey : toggleKey.bad || toggleKey.busy || expandKey.combo === toggleKey.combo ? toggleKey : likeKey
             key.forceActiveFocus()
             key.selectAll()
             return
@@ -186,7 +200,9 @@ ApplicationWindow {
     component KeyField: TextField {
         id: keyField
         required property string label
+        property bool optional: false
         readonly property string combo: prefs.chord(text)
+        readonly property bool bad: !combo && !(optional && !text.trim())
         readonly property bool busy: prefs.occupied.indexOf(combo) >= 0
         Layout.fillWidth: true
         Layout.minimumWidth: 0
@@ -200,7 +216,7 @@ ApplicationWindow {
         LayoutMirroring.enabled: false
         background: Rectangle {
             color: win.field
-            border.color: !keyField.combo || keyField.busy ? theme.colors.red : keyField.activeFocus ? theme.accent : win.rule
+            border.color: keyField.bad || keyField.busy ? theme.colors.red : keyField.activeFocus ? theme.accent : win.rule
             radius: Math.max(12, theme.radius)
             antialiasing: true
         }
@@ -473,12 +489,12 @@ ApplicationWindow {
                 readonly property real columnWidth: (width - gutter - gap * (columns - 1)) / columns
                 // Fixed places per column count: opening an option never reshuffles tiles.
                 readonly property var plan: [
-                    [[0, 1, 2, 3, 4, 5, 8, 6, 7]],
-                    [[0, 3, 6, 7], [1, 2, 4, 5, 8]],
-                    [[0, 4, 8], [1, 2, 6], [3, 5, 7]],
-                    [[0, 6], [1, 2], [3, 5, 8], [4, 7]]
+                    [[0, 1, 2, 3, 4, 5, 8, 9, 6, 7]],
+                    [[0, 3, 6, 7], [1, 2, 4, 5, 8, 9]],
+                    [[0, 4, 8], [1, 2, 6], [3, 5, 7, 9]],
+                    [[0, 6], [1, 2, 9], [3, 5, 8], [4, 7]]
                 ][columns - 1]
-                readonly property var tiles: [lookTile, glowTile, particleTile, soundTile, behaviourTile, onlineTile, keysTile, updatesTile, spotifyTile]
+                readonly property var tiles: [lookTile, glowTile, particleTile, soundTile, behaviourTile, onlineTile, keysTile, updatesTile, spotifyTile, streamTile]
                 function above(slot: int, column: int): real {
                     let y = 0
                     for (const other of plan[column] || []) {
@@ -553,6 +569,48 @@ ApplicationWindow {
                         text: qsTr("Motion")
                         detail: qsTr("Pulse to the beat and animate transitions.")
                         checked: win.initial.motion
+                    }
+                    Caption { text: qsTr("Share your look"); Layout.topMargin: 4 }
+                    PlainField {
+                        id: themeField; objectName: "themeCode"
+                        property string message
+                        label: qsTr("Look code")
+                        placeholderText: activeFocus || text ? "" : qsTr("Paste a friend's code")
+                        placeholderTextColor: win.secondary
+                        maximumLength: 2000
+                        onTextEdited: message = ""
+                        onAccepted: useTheme.clicked()
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        ActionButton {
+                            objectName: "themeCopy"
+                            text: qsTr("Copy mine")
+                            onClicked: {
+                                themeField.text = prefs.shareLook(win.draft)
+                                themeField.selectAll(); themeField.copy()
+                                themeField.message = qsTr("Copied. Send it to a friend.")
+                            }
+                        }
+                        ActionButton {
+                            id: useTheme; objectName: "themeUse"
+                            text: qsTr("Use code")
+                            enabled: !!themeField.text.trim()
+                            opacity: enabled ? 1 : 0.5
+                            onClicked: {
+                                const look = prefs.readLook(themeField.text, win.draft)
+                                const ok = look.style !== undefined
+                                if (ok) win.wear(look)
+                                themeField.message = ok ? qsTr("This is how it looks. Save to keep it.") : qsTr("This code is damaged or incomplete.")
+                            }
+                        }
+                    }
+                    Caption {
+                        objectName: "themeMessage"
+                        Layout.fillWidth: true
+                        visible: !!text
+                        text: themeField.message
                     }
                 }
                 Tile {
@@ -713,6 +771,13 @@ ApplicationWindow {
                 Tile {
                     id: behaviourTile; slot: 4; title: qsTr("Behavior")
                     Toggle {
+                        id: gameBox; objectName: "gameSafe"
+                        visible: prefs.canFollow
+                        text: qsTr("Remember safe mode for each app")
+                        detail: qsTr("Turn it on once in a game that uses the cursor. Other apps are not affected.")
+                        checked: win.initial.gameSafe
+                    }
+                    Toggle {
                         id: followBox; objectName: "follow"
                         text: qsTr("Follow the active app")
                         detail: qsTr("Moves to the monitor you use and to the spot you chose for each app.")
@@ -771,8 +836,8 @@ ApplicationWindow {
                     Caption {
                         objectName: "spotifyStatus"
                         Layout.fillWidth: true
-                        text: spotifyTile.outdated ? qsTr("Connected, but without your liked songs. Connect again to allow them.")
-                            : spotifyTile.linked ? qsTr("Connected. The expanded card has your playlists and a heart for the current song.")
+                        text: spotifyTile.outdated ? qsTr("Connected, but newer features need your approval. Connect again once.")
+                            : spotifyTile.linked ? qsTr("Connected. The expanded card has your playlists, search, the queue and a heart for the current song.")
                             : spotifyTile.waiting ? qsTr("Approve HUM in your browser and keep this window open.")
                             : qsTr("Choose playlists and songs on the card. Needs Spotify Premium and your own free Spotify app.")
                     }
@@ -855,6 +920,38 @@ ApplicationWindow {
                     }
                 }
                 Tile {
+                    id: streamTile; slot: 9; title: qsTr("Streaming")
+                    Toggle {
+                        id: streamBox; objectName: "stream"
+                        text: qsTr("Show the card on a stream")
+                        detail: qsTr("Add one of these addresses as a source. Only this computer can open it.")
+                        checked: win.initial.stream
+                    }
+                    Repeater {
+                        model: [["OBS · " + qsTr("Browser source"), "http://127.0.0.1:8899/", "streamObs"],
+                                ["TikTok LIVE Studio · " + qsTr("Link source"), "http://hum.bartserver.eu:8899/", "streamTikTok"]]
+                        ColumnLayout {
+                            id: address
+                            required property var modelData
+                            visible: streamBox.checked
+                            Layout.fillWidth: true
+                            spacing: 4
+                            Caption { text: address.modelData[0] }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                PlainField { id: link; objectName: address.modelData[2]; label: address.modelData[0]; readOnly: true; text: address.modelData[1] }
+                                ActionButton { text: qsTr("Copy"); onClicked: { link.selectAll(); link.copy() } }
+                            }
+                        }
+                    }
+                    Caption {
+                        Layout.fillWidth: true
+                        visible: streamBox.checked
+                        text: qsTr("Set the source to 720 × 208. Save the settings first.")
+                    }
+                }
+                Tile {
                     id: updatesTile; slot: 7; title: qsTr("Updates")
                     Toggle {
                         id: updatesBox; objectName: "updates"
@@ -915,6 +1012,15 @@ ApplicationWindow {
                         id: toggleKey; objectName: "toggleKey"; visible: prefs.canFollow
                         label: qsTr("Show / hide"); text: win.initial.toggleKey
                     }
+                    Caption { text: likeKey.label; Layout.topMargin: 4 }
+                    PlainField {
+                        objectName: "likeCommand"; visible: !prefs.canFollow
+                        label: likeKey.label; readOnly: true; text: prefs.command + " like"
+                    }
+                    KeyField {
+                        id: likeKey; objectName: "likeKey"; visible: prefs.canFollow; optional: true
+                        label: qsTr("Like the current song"); text: win.initial.likeKey
+                    }
                     Caption {
                         Layout.fillWidth: true
                         visible: prefs.canFollow
@@ -932,7 +1038,7 @@ ApplicationWindow {
             visible: win.invalid || win.badKeys || win.conflict || win.failed || backend.s.configError
             color: win.ink
             text: win.invalid ? qsTr("Enter each color as #RRGGBB.")
-                : win.badKeys ? qsTr("Enter two different shortcuts with a modifier and a letter, digit or F1–F24.")
+                : win.badKeys ? qsTr("Enter different shortcuts with a modifier and a letter, digit or F1–F24.")
                 : win.conflict ? qsTr("This shortcut is already in use.")
                 : win.failed ? qsTr("Could not save. Check file permissions.") : qsTr("Invalid settings")
         }

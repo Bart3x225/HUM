@@ -253,6 +253,12 @@ Item {
         Accessible.checkable: true
         Accessible.checked: on
         onClicked: backend.library.ask("like")
+        onPressAndHold: backend.library.ask("pick")
+        // First what a click does, then the less obvious.
+        property bool patient: false
+        readonly property string tip: patient ? qsTr("Hold: add to a playlist") : text
+        onHoveredChanged: patient = false
+        Timer { interval: 1600; running: love.hovered; onTriggered: love.patient = true }
         opacity: down ? 0.6 : 1
         background: null
         contentItem: Item {

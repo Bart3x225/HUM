@@ -8,6 +8,7 @@
         <file alias="i18n/pl.json">i18n/pl.json</file>
         <file alias="HudControls.qml">HudControls.qml</file>
         <file>LyricStrip.qml</file>
+        <file>stream.html</file>
         <file>SpeechWave.qml</file>
         <file alias="MinecraftHUM.ttf">../share/fonts/MinecraftHUM.ttf</file>
         <file>Playlists.qml</file>

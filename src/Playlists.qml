@@ -9,6 +9,8 @@ Item {
     id: shelf
     required property HudCard hud
     readonly property var songs: backend.library
+    readonly property string kind: songs.kind
+    readonly property bool finding: kind === "search"
     readonly property string problem: ({
         login: qsTr("Connect Spotify again in Settings."),
         network: qsTr("No connection to Spotify."),
@@ -66,15 +68,16 @@ Item {
             objectName: "libraryBack"
             visible: shelf.songs.inside
             anchors.left: parent.left
-            text: qsTr("Back to playlists")
+            text: shelf.kind === "pick" ? qsTr("Cancel") : qsTr("Back to playlists")
             path: "M12 4.5L6.5 10L12 15.5"
             onClicked: shelf.songs.ask("back")
         }
         Text {
             objectName: "libraryTitle"
+            visible: !shelf.finding
             anchors.fill: parent
             anchors.leftMargin: shelf.songs.inside ? 38 : 8
-            anchors.rightMargin: 42
+            anchors.rightMargin: shelf.songs.inside ? 42 : 76
             verticalAlignment: Text.AlignVCenter
             horizontalAlignment: Text.AlignLeft
             textFormat: Text.PlainText
@@ -85,12 +88,56 @@ Item {
         }
         Glyph {
             objectName: "libraryPlay"
-            visible: shelf.songs.inside
+            visible: shelf.kind === "list" || shelf.kind === "liked"
             anchors.right: parent.right
             solid: true
             text: qsTr("Play the whole playlist")
             path: "M5.5 4.9Q5.5 2.1 7.9 3.5L16.3 8.5Q18.8 10 16.3 11.5L7.9 16.5Q5.5 17.9 5.5 15.1Z"
             onClicked: shelf.songs.ask("play")
+        }
+        Row {
+            visible: !shelf.songs.inside
+            anchors.right: parent.right
+            spacing: 2
+            Glyph {
+                objectName: "libraryNext"
+                text: qsTr("Up next")
+                path: "M3 5H17 M3 10H11 M3 15H11 M14 9.5V16L18.5 12.8Z"
+                onClicked: shelf.songs.ask("upnext")
+            }
+            Glyph {
+                objectName: "librarySearch"
+                text: qsTr("Search")
+                path: "M3.5 8.8A5.3 5.3 0 1 0 14.1 8.8A5.3 5.3 0 1 0 3.5 8.8 M12.7 12.7L17 17"
+                onClicked: shelf.songs.ask("search")
+            }
+        }
+        TextField {
+            id: query
+            objectName: "libraryQuery"
+            visible: shelf.finding
+            enabled: visible
+            anchors.fill: parent
+            anchors.leftMargin: 38
+            anchors.rightMargin: 4
+            padding: 0; leftPadding: 10; rightPadding: 10
+            maximumLength: 200
+            color: shelf.hud.ink
+            placeholderText: activeFocus || text ? "" : qsTr("Song or artist")
+            placeholderTextColor: Qt.alpha(shelf.hud.ink, 0.6)
+            selectionColor: shelf.hud.accent
+            font { family: shelf.hud.face; pixelSize: 13 }
+            Accessible.name: qsTr("Search")
+            background: Rectangle {
+                radius: Math.min(10, shelf.hud.curve)
+                color: Qt.alpha(shelf.hud.ink, 0.1)
+                border.color: query.activeFocus ? shelf.hud.accent : "transparent"
+            }
+            onVisibleChanged: if (visible) { clear(); forceActiveFocus() }
+            onTextEdited: pause.restart()
+            onAccepted: { pause.stop(); shelf.songs.ask("find", -1, text) }
+            Keys.onEscapePressed: shelf.songs.ask("back")
+            Timer { id: pause; interval: 450; onTriggered: shelf.songs.ask("find", -1, query.text) }
         }
     }
     ListView {
@@ -112,6 +159,8 @@ Item {
             required property int index
             required property string name
             required property string detail
+            required property bool queueable
+            readonly property bool idle: shelf.kind === "queue" // Spotify cannot jump within its queue.
             readonly property string lead: (shelf.hud.media.artist || "").split(", ")[0]
             readonly property bool current: shelf.songs.inside && name === shelf.hud.media.title && detail.startsWith(lead)
             objectName: "song" + index
@@ -119,18 +168,18 @@ Item {
             height: 38
             focusPolicy: Qt.NoFocus
             hoverEnabled: true
-            opacity: down ? 0.65 : 1
+            opacity: down && !idle ? 0.65 : 1
             text: detail ? name + ", " + detail : name
             Accessible.name: text
-            onClicked: shelf.songs.ask(shelf.songs.inside ? "play" : "open", index)
+            onClicked: if (!idle) shelf.songs.ask(shelf.kind === "pick" ? "choose" : shelf.songs.inside ? "play" : "open", index)
             background: Rectangle {
                 radius: Math.min(10, shelf.hud.curve)
-                color: Qt.alpha(shelf.hud.ink, row.hovered ? 0.12 : 0)
+                color: Qt.alpha(shelf.hud.ink, row.hovered && !row.idle ? 0.12 : 0)
             }
             contentItem: Item {
                 Text {
                     x: 8; y: 3
-                    width: parent.width - 16
+                    width: parent.width - (plus.visible ? 46 : 16)
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     text: row.name
@@ -139,13 +188,22 @@ Item {
                 }
                 Text {
                     x: 8; y: 20
-                    width: parent.width - 16
+                    width: parent.width - (plus.visible ? 46 : 16)
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     text: row.detail
                     color: shelf.hud.ink
                     opacity: 0.66
                     font { family: shelf.hud.face; pixelSize: 11 }
+                }
+                Glyph {
+                    id: plus
+                    objectName: "queue" + row.index
+                    visible: row.queueable && !row.idle
+                    anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                    text: qsTr("Add to the queue")
+                    path: "M10 5V15 M5 10H15"
+                    onClicked: shelf.songs.ask("queue", row.index)
                 }
             }
             padding: 0
@@ -162,6 +220,9 @@ Item {
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
         text: shelf.problem || (list.count ? "" : shelf.songs.loading ? qsTr("Loading…")
+                                : shelf.finding ? (query.text ? qsTr("Nothing found.") : qsTr("Type a song or an artist."))
+                                : shelf.kind === "queue" ? qsTr("The queue is empty.")
+                                : shelf.kind === "pick" ? qsTr("You have no playlists of your own yet.")
                                 : shelf.songs.inside ? qsTr("This playlist is empty.") : qsTr("No playlists yet."))
         color: shelf.hud.ink
         font { family: shelf.hud.face; pixelSize: 12 }

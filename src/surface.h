@@ -46,6 +46,7 @@ private:
     QPoint target;
     void sync();
     void applyInput();
+    void takeKeys(bool on);
     bool eventFilter(QObject *watched, QEvent *event) override;
 
     QQuickWindow &window;
@@ -62,6 +63,8 @@ private:
     QPointer<QScreen> goal; // Where the fading card reappears.
     QPoint goalPos;
     bool unmapping = false;
+    bool keys = false;      // The search has the keyboard.
+    quintptr before = 0;    // Who had it until then.
     LayerShellQt::Window *layer = nullptr;
     xcb_connection_t *xcb = nullptr;
     QPointer<QScreen> screen;

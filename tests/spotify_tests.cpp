@@ -95,7 +95,7 @@ struct Hud {
     Backend b;
     FakeNetwork net;
     std::unique_ptr<Spotify> spotify;
-    explicit Hud(qint64 validFor = 3600, const QString &scope = "user-library-read user-library-modify")
+    explicit Hud(qint64 validFor = 3600, const QString &scope = "user-library-read user-library-modify playlist-modify-private playlist-modify-public")
     {
         SpotifyAccount {QString(32, 'a'), "refresh-1", "access-1", QDateTime::currentSecsSinceEpoch() + validFor, scope}.save(file);
         spotify = std::make_unique<Spotify>(b, file, &net);
@@ -350,6 +350,154 @@ private slots:
         QVERIFY(hud.net.all.isEmpty() && hud.like().isEmpty());
     }
 
+    static QJsonObject entry(const QString &id, const QString &name)
+    {
+        return {{"id", id}, {"name", name}, {"uri", "spotify:track:" + id}, {"artists", QJsonArray {QJsonObject {{"name", "A"}}}}};
+    }
+
+    void queue()
+    {
+        Hud hud;
+        hud.b.command("browse");
+        hud.net.take()->complete(list("p", 0, 2, false));
+        hud.b.library.ask("upnext");
+        auto *reply = hud.net.take();
+        QCOMPARE(reply->url().path(), "/v1/me/player/queue");
+        reply->complete({{"queue", QJsonArray {entry("n1", "First"), entry("n2", "Second")}}});
+        QCOMPARE(hud.b.library.kind(), "queue");
+        QCOMPARE(hud.name(1), "Second");
+        hud.b.library.ask("play", 1); // Spotify has no jump, and starting it alone would lose the rest.
+        QVERIFY(hud.net.all.isEmpty());
+        hud.b.library.ask("back");
+        QCOMPARE(hud.b.library.rowCount(), 3);
+        QVERIFY(hud.net.all.isEmpty());
+        hud.b.library.ask("open", 1);
+        auto local = entry("x", "My file");
+        local["uri"] = "spotify:local:a:b:c:1";
+        hud.net.take()->complete({{"items", QJsonArray {QJsonObject {{"item", entry("t1", "Song")}}, QJsonObject {{"item", local}}}}});
+        hud.b.library.ask("queue", 1);
+        QVERIFY(hud.net.all.isEmpty());
+        hud.b.library.ask("queue", 0);
+        reply = hud.net.take();
+        QCOMPARE(reply->verb, "POST");
+        QCOMPARE(reply->url().toString(QUrl::FullyEncoded), "https://api.spotify.com/v1/me/player/queue?uri=spotify%3Atrack%3At1");
+        reply->complete({}, 204);
+        QCOMPARE(hud.b.data["notice"].toString(), "queued");
+        hud.b.library.ask("queue", 0);
+        hud.net.take()->complete({}, 404);
+        QCOMPARE(hud.b.library.error(), "device");
+    }
+
+    void search()
+    {
+        Hud hud;
+        hud.b.command("browse");
+        hud.net.take()->complete(list("p", 0, 2, false));
+        QVERIFY(!hud.b.data["typing"].toBool());
+        hud.b.library.ask("search");
+        QVERIFY(hud.b.data["typing"].toBool());
+        QVERIFY(hud.net.all.isEmpty());
+        hud.b.library.ask("find", -1, "zo");
+        auto *old = hud.net.take();
+        hud.b.library.ask("find", -1, QStringLiteral(" żółć & q=1 "));
+        hud.b.library.ask("find", -1, QStringLiteral("żółć & q=1")); // Enter after the pause.
+        QCOMPARE(hud.net.all.size(), 1);
+        auto *reply = hud.net.take();
+        const QUrlQuery query(reply->url());
+        QCOMPARE(query.queryItemValue("q", QUrl::FullyDecoded), QStringLiteral("żółć & q=1"));
+        QCOMPARE(query.queryItemValue("limit"), "10");
+        reply->complete({{"tracks", QJsonObject {{"items", QJsonArray {entry("s1", "Found")}}, {"next", QJsonValue()}}}});
+        old->complete({{"tracks", QJsonObject {{"items", QJsonArray {entry("s0", "Late")}}}}});
+        QCOMPARE(hud.b.library.rowCount(), 1);
+        QCOMPARE(hud.name(0), "Found");
+        hud.b.library.ask("play", 0);
+        QCOMPARE(hud.net.take()->json().value("uris").toArray(), QJsonArray {"spotify:track:s1"});
+        hud.b.library.ask("back");
+        QVERIFY(!hud.b.data["typing"].toBool());
+        hud.b.library.ask("search");
+        hud.b.command("expand"); // Collapsing returns the keyboard too.
+        QVERIFY(!hud.b.data["typing"].toBool());
+    }
+
+    void addsToAPlaylist()
+    {
+        Hud hud;
+        hud.tune("One", "/com/spotify/track/first");
+        QTRY_COMPARE(hud.net.all.size(), 1);
+        hud.net.take()->complete({{"array", QJsonArray {false}}});
+        hud.b.library.ask("pick");
+        QVERIFY(hud.b.data["browse"].toBool());
+        auto *reply = hud.net.take();
+        QCOMPARE(reply->url().path(), "/v1/me");
+        reply->complete({{"id", "bart"}});
+        auto playlist = [](const QString &id, const QString &owner, bool shared = false) {
+            return QJsonObject {{"id", id}, {"name", id}, {"collaborative", shared}, {"owner", QJsonObject {{"id", owner}}}};
+        };
+        // A page of other people's playlists alone must not look like the end.
+        hud.net.take()->complete({{"items", QJsonArray {playlist("x", "spotify")}}, {"next", "more"}});
+        QCOMPARE(hud.net.all.size(), 1);
+        hud.net.take()->complete({{"items", QJsonArray {playlist("y", "someone"), playlist("mine", "bart"), playlist("ours", "friend", true)}}});
+        QCOMPARE(hud.b.library.rowCount(), 2);
+        hud.tune("Two", "/com/spotify/track/second"); // The song held is the one added.
+        hud.b.library.ask("choose", 0);
+        hud.b.library.ask("choose", 0);
+        QCOMPARE(hud.net.all.size(), 1);
+        reply = hud.net.take();
+        QCOMPARE(reply->verb, "POST");
+        QCOMPARE(reply->url().path(), "/v1/playlists/mine/items");
+        QCOMPARE(reply->json().value("uris").toArray(), QJsonArray {"spotify:track:first"});
+        reply->complete({{"snapshot_id", "1"}}, 201);
+        QCOMPARE(hud.b.data["notice"].toString(), "added");
+        QVERIFY(!hud.b.data["browse"].toBool() && !hud.b.library.inside());
+        // An approval from HUM 0.6 does not cover it.
+        Hud older(3600, "user-library-read user-library-modify");
+        older.tune("One", "/com/spotify/track/first");
+        QTRY_COMPARE(older.net.all.size(), 1);
+        older.net.take()->complete({{"array", QJsonArray {true}}});
+        older.b.library.ask("pick");
+        QCOMPARE(older.like()["error"].toString(), "scope");
+        QVERIFY(older.like()["on"].toBool() && older.net.all.isEmpty());
+    }
+
+    void likesFromTheKeyboard()
+    {
+        Hud hud;
+        const QJsonObject no {{"array", QJsonArray {false}}}, yes {{"array", QJsonArray {true}}};
+        auto notice = [&] { return hud.b.data["notice"].toString(); };
+        hud.b.command("like"); // Nothing plays.
+        QCOMPARE(notice(), "nothing");
+        QVERIFY(hud.net.all.isEmpty());
+        hud.b.command("expand"); // Back to the compact card.
+        QCOMPARE(hud.b.data["mode"].toString(), "compact");
+        hud.tune("One", "/com/spotify/track/first");
+        QTest::qWait(450);
+        QVERIFY(hud.net.all.isEmpty());
+        hud.b.command("like");
+        hud.b.command("like");
+        QCOMPARE(hud.net.all.size(), 1);
+        hud.net.take()->complete(no);
+        auto *reply = hud.net.take();
+        QCOMPARE(reply->verb, "PUT");
+        QVERIFY(reply->url().toString(QUrl::FullyEncoded).endsWith("track%3Afirst"));
+        reply->complete({});
+        QCOMPARE(notice(), "liked");
+        hud.b.command("like"); // Never removes.
+        hud.net.take()->complete(yes);
+        QCOMPARE(notice(), "already");
+        QVERIFY(hud.net.all.isEmpty());
+        // The song changed before Spotify answered: the next one was not meant.
+        hud.b.command("like");
+        reply = hud.net.take();
+        hud.tune("Two", "/com/spotify/track/second");
+        reply->complete(no);
+        QTest::qWait(450);
+        QVERIFY(hud.net.all.isEmpty());
+        hud.b.command("like");
+        hud.net.take()->drop();
+        QCOMPARE(notice(), "failed");
+        QTRY_VERIFY_WITH_TIMEOUT(notice().isEmpty(), 3500);
+    }
+
     void likesOnAPhone()
     {
         Hud hud;
@@ -497,7 +645,7 @@ private slots:
                                          .toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals)),
                  query.queryItemValue("code_challenge"));
         QVERIFY(!reply->sent.contains("secret"));
-        reply->complete({{"access_token", "a"}, {"refresh_token", "r"}, {"expires_in", 3600}, {"scope", "user-library-read user-library-modify"}});
+        reply->complete({{"access_token", "a"}, {"refresh_token", "r"}, {"expires_in", 3600}, {"scope", "user-library-read user-library-modify playlist-modify-private playlist-modify-public"}});
         QVERIFY(status("connected").toBool() && status("library").toBool());
         QVERIFY(status("phase").toString().isEmpty());
         QTcpServer free;

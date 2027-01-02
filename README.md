@@ -6,7 +6,7 @@
 
 HUM is a music overlay for Linux and Windows. The compact card shows the current track, album art and a 12-band spectrum. Expand it to pause, skip, seek or change the player's volume without leaving your current app.
 
-**For games:** turn **Expand on hover** off (it is on by default). The compact card lets clicks pass through and does not request keyboard focus. Click **Safe mode** to collapse the panel and temporarily block hover. To turn it off, press `Super+Shift+M` and click the same button (now a shield), or uncheck **Safe mode** in the tray menu. This restores your saved hover preference. `hum safe` always enables safe mode, even when called twice.
+**For games:** first-person games usually need no setup: press Esc and use the card. In games that use the cursor, click **Safe mode** on the card; clicks then go through it. On Hyprland and Windows HUM remembers this for each app, so other games are not affected (**Settings → Behavior**). To turn it off, expand the card with the shortcut and click the same button (now a shield), or uncheck **Safe mode** in the tray menu. `hum safe` turns it on everywhere, for example from a game launcher.
 
 ## Linux
 
@@ -47,7 +47,7 @@ Download the installer or the portable ZIP from [Releases](https://github.com/Ba
 
 - **Playback:** track details, covers and controls come from Windows' own media controls, which Spotify and most browsers support.
 - **Audio:** the spectrum listens only to the player's process (Windows 10 2004 or later), never to the system mix or microphone.
-- **Shortcuts:** `Ctrl+Alt+M` expands or collapses the card, `Ctrl+Alt+Shift+M` shows or hides it. Change them in **Settings**.
+- **Shortcuts:** `Ctrl+Alt+M` expands or collapses the card, `Ctrl+Alt+Shift+M` shows or hides it, `Ctrl+Alt+L` likes the current Spotify song. Change them in **Settings**.
 - **Games:** use borderless or windowed mode. Exclusive fullscreen hides the card. HUM does not inject anything into games, but no overlay can promise how every anti-cheat reacts.
 - **Colors:** the Windows palette replaces Omarchy and follows your accent color and light or dark mode.
 
@@ -76,9 +76,11 @@ Drag the expanded card by its header. The monitor icon moves it to the next scre
 
 ## Spotify playlists and liked songs
 
-With Spotify connected, the expanded card gets a list button. It opens your playlists: pick one, then click a song, or use the round button to play the whole list. Everything works with the mouse, so your game keeps the keyboard.
+With Spotify connected, the expanded card gets a list button. It opens your playlists: pick one, then click a song, or use the round button to play the whole list. Everything except search works with the mouse, so your game keeps the keyboard. The **+** beside a song adds it to the queue.
 
-**Liked Songs** is at the top of the list. The heart beside the title of the expanded card adds the current song to them or removes it. It also works for Spotify on your phone through KDE Connect, if the phone uses the same account.
+**Liked Songs** is at the top of the list. The heart beside the title of the expanded card adds the current song to them or removes it. It also works for Spotify on your phone through KDE Connect, if the phone uses the same account. Hold the heart to add the song to one of your playlists.
+
+`Super+Shift+L` (`Ctrl+Alt+L` on Windows) likes the current song without opening the card. Two icons above the playlists open **Up next**, which shows the queue, and **Search**. The card takes the keyboard only while the search is open; Escape gives it back.
 
 Spotify only lets individual developers serve a handful of people, so each HUM user connects through their own free Spotify app. You need Spotify Premium.
 
@@ -89,9 +91,18 @@ Spotify only lets individual developers serve a handful of people, so each HUM u
 - Spotify must be open on some device. If nothing is playing, HUM prefers the Spotify on this computer.
 - Spotify does not share the songs of playlists it made itself. HUM can still try to play them as a whole.
 - Liked songs play from the one you click, up to 100 at a time.
-- Connected before HUM 0.6? Click **Connect again** in **Settings → Spotify** once to allow liked songs.
+- Connected before HUM 0.7? Click **Connect again** in **Settings → Spotify** once to allow adding songs to playlists.
 - Spotify asks you to connect again every six months.
-- HUM asks Spotify for your playlists only when you open the list, and whether you like the current song only while the card is expanded. The sign-in is kept in `~/.local/state/hum/spotify.json`, readable only by you; on Windows it is also encrypted for your account. **Disconnect** deletes it from HUM. To withdraw access completely, remove the app in your Spotify account as well.
+- HUM asks Spotify for your playlists only when you open the list, and whether you like the current song only while the card is expanded or when you use the shortcut. What you type into the search goes to Spotify. The sign-in is kept in `~/.local/state/hum/spotify.json`, readable only by you; on Windows it is also encrypted for your account. **Disconnect** deletes it from HUM. To withdraw access completely, remove the app in your Spotify account as well.
+
+## Show the card on a stream
+
+Turn on **Settings → Streaming**, save, and add the address as a source of 720 × 208:
+
+- **OBS:** a **Browser** source with `http://127.0.0.1:8899/`. If it stays empty on a computer with two graphics cards, turn off **Settings → Advanced → Browser Source Hardware Acceleration** in OBS and restart it.
+- **TikTok LIVE Studio:** a **Link** source with `http://hum.bartserver.eu:8899/`. That name only points to your own computer, because LIVE Studio refuses local addresses. If the source stays empty, your router may block such names; add the line `127.0.0.1 hum.bartserver.eu` to `C:\Windows\System32\drivers\etc\hosts`.
+
+The background is transparent and the card follows your look. It appears while music plays, even if you hide HUM on your own screen. Only programs on your computer can open the page.
 
 ## Updates
 
@@ -133,7 +144,8 @@ Settings live in `$XDG_CONFIG_HOME/hum/config.json` (default `~/.config/hum/conf
 | --- | --- |
 | `hum start` | Start and wait for music. Leave an existing instance unchanged. |
 | `hum settings` | Open settings. |
-| `hum safe` | Collapse the card and disable hover for this session. |
+| `hum safe` | Turn safe mode on for every app, until you turn it off. |
+| `hum like` | Add the current Spotify song to Liked Songs. Never removes it. |
 | `hum screen` | Move to the next monitor. |
 | `hum prev`, `hum play`, `hum next` | Previous track, play/pause, next track. |
 | `hum quieter`, `hum louder` | Adjust player volume. |

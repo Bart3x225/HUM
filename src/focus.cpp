@@ -42,7 +42,8 @@ Focus::~Focus()
 
 void Focus::sync()
 {
-    const bool wanted = !dir.isEmpty() && b.data.value("cfg").toMap().value("follow").toBool();
+    const auto cfg = b.data.value("cfg").toMap();
+    const bool wanted = !dir.isEmpty() && (cfg.value("follow").toBool() || cfg.value("gameSafe").toBool());
     if (wanted == active)
         return;
     active = wanted;
@@ -78,6 +79,8 @@ void Focus::ask(const QByteArray &command, std::function<void(const QJsonDocumen
 
 void Focus::query()
 {
+    if (b.data.value("typing").toBool())
+        return; // The card itself has the keyboard; the game is still the app in use.
     ++turn; // Drop replies to an older question.
     ask("j/monitors", [this](const QJsonDocument &monitors) {
         ask("j/activewindow", [this, monitors](const QJsonDocument &reply) {

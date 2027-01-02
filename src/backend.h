@@ -24,6 +24,7 @@ public:
     void put(QString key, QVariant value);
     // HUM has just started: stay hidden until something plays or a command shows it.
     void awaitMedia();
+    void setSafe(bool safe);
     Q_INVOKABLE void adjust(QString control, double value) {
         if ((control == "volume" || control == "position") && value >= 0 && value <= 1)
             emit adjusted(control, value);
@@ -37,6 +38,8 @@ private:
 signals:
     void changed();
     void safeChanged(bool enabled);
+    // Someone asked for it. Held means everywhere, as `hum safe` from a game launcher.
+    void safeAsked(bool safe, bool held);
     void action(QString name);
     void adjusted(QString control, double value);
     void moved(int x, int y, bool end);

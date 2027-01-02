@@ -47,6 +47,19 @@ void Backend::put(QString k, QVariant v)
     emit changed();
 }
 
+void Backend::setSafe(bool safe)
+{
+    const bool wasSafe = data.value("safe").toBool();
+    data["safe"] = safe;
+    data["hover"] = !safe && data.value("cfg").toMap().value("hover").toBool();
+    data["browse"] = false;
+    if (data.value("mode") != "hidden")
+        data["mode"] = "compact";
+    if (wasSafe != safe)
+        emit safeChanged(safe);
+    emit changed();
+}
+
 void Backend::command(QString c)
 {
     auto m = data.value("mode").toString();
@@ -60,22 +73,15 @@ void Backend::command(QString c)
         m = m == "pinned" ? "compact" : "pinned";
     else if (c == "safe" || c == "toggleSafe") {
         // Keep `hum safe` idempotent for game launchers. Only the UI toggles.
-        const bool wasSafe = data.value("safe").toBool();
-        const bool safe = c == "safe" || !wasSafe;
-        data["safe"] = safe;
-        data["hover"] = !safe && data.value("cfg").toMap().value("hover").toBool();
-        data["browse"] = false;
-        if (m != "hidden")
-            data["mode"] = "compact";
-        if (wasSafe != safe)
-            emit safeChanged(safe);
-        emit changed();
+        const bool safe = c == "safe" || !data.value("safe").toBool();
+        emit safeAsked(safe, c == "safe");
+        setSafe(safe);
         return;
     } else if (c == "enter" && m == "compact" && data["hover"].toBool())
         m = "hover";
     else if (c == "leave" && m == "hover")
         m = "compact";
-    else if (QStringList { "play", "next", "prev", "louder", "quieter", "sys+", "sys-", "settings", "screen", "update", "checkUpdate" }.contains(c)) {
+    else if (QStringList { "play", "next", "prev", "louder", "quieter", "sys+", "sys-", "settings", "screen", "like", "update", "checkUpdate" }.contains(c)) {
         emit action(c);
         return;
     }

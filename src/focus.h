@@ -9,7 +9,7 @@ class Backend;
 class QJsonDocument;
 
 // Publishes backend "focus" {app, screen}: the class of the focused window and
-// the monitor it is on. Hyprland only, and connected only while cfg.follow is on.
+// the monitor it is on. Hyprland only, and connected only while cfg.follow or cfg.gameSafe is on.
 class Focus final : public QObject {
 public:
     // Tests pass their own directory with .socket.sock and .socket2.sock.

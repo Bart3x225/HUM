@@ -37,11 +37,11 @@ public:
         return list;
     }
 #ifdef Q_OS_WIN
-    static constexpr auto expandDefault = "CTRL+ALT+M", toggleDefault = "SHIFT+CTRL+ALT+M";
+    static constexpr auto expandDefault = "CTRL+ALT+M", toggleDefault = "SHIFT+CTRL+ALT+M", likeDefault = "CTRL+ALT+L";
     bool canFollow() const { return true; }
     bool omarchy = false;
 #else
-    static constexpr auto expandDefault = "SUPER+SHIFT+M", toggleDefault = "SUPER+SHIFT+CTRL+M";
+    static constexpr auto expandDefault = "SUPER+SHIFT+M", toggleDefault = "SUPER+SHIFT+CTRL+M", likeDefault = "SUPER+SHIFT+L";
     // Focus events come from Hyprland; other desktops have no common protocol.
     bool hyprland = !qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE");
     bool canFollow() const { return hyprland; }
@@ -64,11 +64,11 @@ public:
         { "pulseBands", 3 }, { "pulseSensitivity", 150 }, { "pulsePeak", false },
         { "autoHide", true }, { "idleMinutes", 5 }, { "scale", 100 },
         { "lyrics", false }, { "fontFamily", installed.first() },
-        { "expandKey", expandDefault }, { "toggleKey", toggleDefault },
+        { "expandKey", expandDefault }, { "toggleKey", toggleDefault }, { "likeKey", likeDefault },
         { "motion", true }, { "hover", true }, { "https", true }, { "glow", true },
         { "glowStyle", "soft" }, { "glowStrength", 100 }, { "glowSize", 14 }, { "glowReact", 100 },
         { "sparks", false }, { "dust", false }, { "ripple", false }, { "particleAmount", 100 },
-        { "follow", false }, { "language", "auto" }, { "updates", true } };
+        { "follow", false }, { "language", "auto" }, { "updates", true }, { "stream", false }, { "gameSafe", true } };
     QVariantMap cfg = defaults;
     QVariantMap values() const { return cfg; }
     Prefs(Backend& owner, QString file, QString loginFile = {})
@@ -145,13 +145,17 @@ public:
         auto expand = c["expandKey"].toString(), toggle = c["toggleKey"].toString();
         if (expand.isEmpty() || toggle.isEmpty() || expand == toggle || chord(expand) != expand || chord(toggle) != toggle)
             return false;
+        // This one may be empty, which turns it off.
+        const auto like = c["likeKey"].toString();
+        if (!like.isEmpty() && (chord(like) != like || like == expand || like == toggle))
+            return false;
         if (!QStringList { "sharp", "modern", "rounded", "glass", "capsule", "halo", "duo", "custom" }.contains(c["style"].toString()) || !QStringList { "cover", "omarchy", "dusk", "lagoon", "peach", "matcha", "paper", "mono", "manual" }.contains(c["palette"].toString()))
             return false;
         for (auto k : { "bg", "fg", "accent" })
             if (!QRegularExpression("^#[0-9a-fA-F]{6}\\z").match(c[k].toString()).hasMatch())
                 return false;
         for (auto k : { "motion", "hover", "https", "glow", "autoHide", "lyrics",
-                       "sparks", "dust", "ripple", "follow", "updates", "pulsePeak" })
+                       "sparks", "dust", "ripple", "follow", "updates", "pulsePeak", "stream", "gameSafe" })
             if (c[k].typeId() != QMetaType::Bool)
                 return false;
         const int minutes = QJsonValue::fromVariant(c["idleMinutes"]).toInt();
@@ -185,6 +189,45 @@ public:
         }
         return true;
     }
+    // A look as a short code to send to a friend. Nothing else of the settings goes in.
+    static constexpr auto themeMark = "HUM1-";
+    static QStringList lookKeys()
+    {
+        return { "style", "palette", "bg", "fg", "accent", "radius", "opacity", "fontFamily", "glow", "glowStyle", "glowStrength",
+                 "glowSize", "glowReact", "sparks", "dust", "ripple", "particleAmount" };
+    }
+    Q_INVOKABLE QString shareLook(const QVariantMap &c) const
+    {
+        QJsonObject look;
+        for (const auto &key : lookKeys())
+            if (key == "fontFamily" || c[key] != defaults[key]) // The default font differs between computers.
+                look[key] = QJsonValue::fromVariant(c[key]);
+        return themeMark + QString::fromLatin1(QJsonDocument(look).toJson(QJsonDocument::Compact)
+            .toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
+    }
+    // The settings with that look, or nothing when the code is damaged.
+    Q_INVOKABLE QVariantMap readLook(const QString &text, QVariantMap c) const
+    {
+        const auto code = text.simplified().remove(' ');
+        if (!code.startsWith(themeMark) || code.size() > 2000)
+            return {};
+        const auto raw = QByteArray::fromBase64Encoding(code.mid(int(qstrlen(themeMark))).toLatin1(),
+            QByteArray::Base64UrlEncoding | QByteArray::AbortOnBase64DecodingErrors);
+        const auto look = raw ? QJsonDocument::fromJson(*raw).object() : QJsonObject();
+        if (look.isEmpty())
+            return {};
+        for (const auto &key : lookKeys())
+            if (key != "fontFamily")
+                c[key] = look.contains(key) ? look[key].toVariant() : defaults[key];
+        // A font or system colors this computer does not have would only look broken.
+        if (const auto font = look["fontFamily"].toString(); installed.contains(font))
+            c["fontFamily"] = font;
+#ifndef Q_OS_WIN
+        if (!omarchy && c["palette"] == "omarchy")
+            c["palette"] = defaults["palette"];
+#endif
+        return valid(c) ? c : QVariantMap();
+    }
     void apply(QVariantMap next)
     {
         if (!watch.files().contains(path) && QFile::exists(path))
@@ -214,8 +257,13 @@ public:
         for (auto key : {"sensitivity", "expandKey", "toggleKey", "pulseBands", "pulseSensitivity", "pulsePeak",
                          "autoHide", "idleMinutes", "fontFamily", "scale", "lyrics",
                          "glowStyle", "glowStrength", "glowSize", "glowReact", "sparks", "dust", "ripple",
-                         "particleAmount", "follow", "language", "updates"})
+                         "particleAmount", "follow", "language", "updates", "stream", "gameSafe"})
             if (!data.contains(key)) data.insert(key, defaults.value(key));
+        // Older settings may already use the new shortcut for something else.
+        if (!data.contains("likeKey")) {
+            const auto like = defaults["likeKey"];
+            data["likeKey"] = like == data["expandKey"] || like == data["toggleKey"] ? QVariant(QString()) : like;
+        }
 #ifndef Q_OS_WIN // There the same value stands for the Windows colors.
         if (!omarchy && data["palette"] == "omarchy")
             data["palette"] = defaults["palette"];
@@ -227,9 +275,12 @@ public:
     {
         if (!valid(c) || QFileInfo(path).isSymLink())
             return false;
-        bool changed = c["expandKey"] != cfg["expandKey"] || c["toggleKey"] != cfg["toggleKey"];
-        if (changed && (taken.contains(c["expandKey"].toString()) || taken.contains(c["toggleKey"].toString())))
-            return false;
+        bool changed = false;
+        for (auto key : {"expandKey", "toggleKey", "likeKey"})
+            changed |= c[key] != cfg[key];
+        for (auto key : {"expandKey", "toggleKey", "likeKey"})
+            if (changed && taken.contains(c[key].toString()) && (c[key] != cfg[key] || QString(key) != "likeKey"))
+                return false;
         QSaveFile f(path);
         f.setDirectWriteFallback(false);
         auto bytes = QJsonDocument::fromVariant(c).toJson();

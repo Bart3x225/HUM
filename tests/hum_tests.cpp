@@ -14,6 +14,7 @@
 #include <QtTest>
 
 #include "backend.h"
+#include "games.h"
 #include "prefs.h"
 #include "remote.h"
 #include "theme.h"
@@ -399,6 +400,107 @@ private slots:
         QTRY_VERIFY(b.data["configError"].toBool());
         QCOMPARE(p.cfg["style"].toString(), "rounded");
     }
+    void safeModePerApp()
+    {
+        QTemporaryDir dir;
+        const auto file = dir.filePath("games.ini");
+        Backend b;
+        b.put("cfg", QVariantMap {{"hover", true}, {"gameSafe", true}});
+        auto focus = [&](const QString &app) { b.put("focus", QVariantMap {{"app", app}, {"screen", "A"}}); };
+        auto safe = [&] { return b.data["safe"].toBool(); };
+        {
+            Games games(b, file);
+            b.command("toggle");
+            focus("league/of");
+            b.command("toggleSafe");
+            QVERIFY(safe() && !b.data["hover"].toBool());
+            focus("cs2");
+            QVERIFY(!safe() && b.data["hover"].toBool());
+            focus("league/of");
+            QVERIFY(safe());
+            focus(""); // An empty workspace.
+            QVERIFY(!safe());
+        }
+        Games games(b, file); // Kept after a restart.
+        focus("league/of");
+        QVERIFY(safe());
+        b.command("toggleSafe");
+        focus("cs2");
+        focus("league/of");
+        QVERIFY(!safe());
+        // `hum safe` from a launcher comes before the game has focus and covers everything.
+        b.command("safe");
+        focus("cs2");
+        focus("mail");
+        QVERIFY(safe());
+        b.command("toggleSafe");
+        focus("cs2");
+        QVERIFY(!safe());
+        // Turned off, safe mode stays as it is everywhere.
+        b.put("cfg", QVariantMap {{"hover", true}, {"gameSafe", false}});
+        b.command("toggleSafe");
+        focus("mail");
+        QVERIFY(safe());
+    }
+
+    void sharesALook()
+    {
+        QTemporaryDir dir;
+        Backend b;
+        Prefs prefs(b, dir.filePath("hum/config.json"), dir.filePath("hum.desktop"));
+        auto mine = prefs.cfg;
+        mine["style"] = "halo";
+        mine["palette"] = "manual";
+        mine["accent"] = "#12ab9f";
+        mine["glowSize"] = 20;
+        mine["dust"] = true;
+        const auto code = prefs.shareLook(mine);
+        QVERIFY(code.startsWith("HUM1-") && code.size() < 400);
+        auto theirs = prefs.cfg;
+        theirs["expandKey"] = "CTRL+ALT+F9";
+        theirs["lyrics"] = true;
+        theirs["sparks"] = true;
+        const auto got = prefs.readLook("  " + code.left(20) + '\n' + code.mid(20) + " ", theirs); // Chats break lines.
+        QCOMPARE(got["accent"].toString(), "#12ab9f");
+        QCOMPARE(got["glowSize"].toInt(), 20);
+        QVERIFY(got["dust"].toBool() && !got["sparks"].toBool());
+        QCOMPARE(got["expandKey"].toString(), "CTRL+ALT+F9"); // Only the look travels.
+        QVERIFY(got["lyrics"].toBool());
+        QVERIFY(prefs.save(got));
+        auto encode = [](const QByteArray &json) {
+            return "HUM1-" + QString::fromLatin1(json.toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
+        };
+        for (const auto &bad : {QString(), QString("HUM1-"), code.left(30), code + '!', "HUM2-" + code.mid(5), encode("[]"),
+                                encode(R"({"style":"evil"})"), encode(R"({"radius":999})"), encode(R"({"accent":"red"})")})
+            QVERIFY2(prefs.readLook(bad, theirs).isEmpty(), qPrintable(bad));
+        const auto odd = prefs.readLook(encode(R"({"style":"halo","fontFamily":"Not Installed","expandKey":"CTRL+Q"})"), theirs);
+        QCOMPARE(odd["fontFamily"], theirs["fontFamily"]);
+        QCOMPARE(odd["expandKey"].toString(), "CTRL+ALT+F9");
+    }
+
+    void likeShortcut()
+    {
+        QTemporaryDir dir;
+        Backend b;
+        Prefs prefs(b, dir.filePath("hum/config.json"), dir.filePath("hum.desktop"));
+        auto cfg = prefs.cfg;
+        cfg["likeKey"] = "";
+        QVERIFY(prefs.save(cfg));
+        cfg["likeKey"] = cfg["toggleKey"];
+        QVERIFY(!prefs.save(cfg));
+        // Settings from before, where the new default already expands the card.
+        cfg["expandKey"] = Prefs::likeDefault;
+        cfg.remove("likeKey");
+        QFile f(prefs.path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(QJsonDocument::fromVariant(cfg).toJson());
+        f.close();
+        prefs.load();
+        QVERIFY(!b.data["configError"].toBool());
+        QCOMPARE(prefs.cfg["expandKey"].toString(), Prefs::likeDefault);
+        QVERIFY(prefs.cfg["likeKey"].toString().isEmpty());
+    }
+
     void safeMode()
     {
         Backend b;

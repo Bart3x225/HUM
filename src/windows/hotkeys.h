@@ -41,7 +41,7 @@ public:
         active = combos;
         QStringList failed;
         for (int i = 0; i < combos.size(); ++i)
-            if (!add(i + 1, combos.at(i)))
+            if (!combos.at(i).isEmpty() && !add(i + 1, combos.at(i)))
                 failed << combos.at(i);
         return failed;
     }

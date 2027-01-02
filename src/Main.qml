@@ -76,7 +76,16 @@ ApplicationWindow {
                      : win.s.like?.error ? qsTr("Spotify did not save it") : ""
             like: win.openPanel ? win.s.like || ({}) : ({})
 
-            hint: controls.hint || (heart.visible && heart.hovered ? heart.text : "")
+            readonly property string notice: ({
+                liked: qsTr("Added to Liked Songs"),
+                already: qsTr("Already in Liked Songs"),
+                nothing: qsTr("No Spotify song is playing"),
+                connect: qsTr("Connect Spotify in Settings"),
+                failed: qsTr("Spotify did not save it"),
+                queued: qsTr("Added to the queue"),
+                added: qsTr("Added to the playlist")
+            })[win.s.notice] || ""
+            hint: controls.hint || notice || (heart.visible && heart.hovered ? heart.tip : "")
             HoverHandler {
                 id: pointer
                 enabled: win.s.hover && win.s.mode !== "hidden"

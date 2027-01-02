@@ -680,6 +680,130 @@ private slots:
         QTRY_COMPARE(card->height(), 208.0);
     }
 
+    void queueAndSearchOnTheCard()
+    {
+        Scene ui;
+        QVERIFY(ui.window);
+        ui.language("pl");
+        ui.populate();
+        ui.backend.put("spotify", QVariantMap {{"connected", true}});
+        ui.backend.command("expand");
+        ui.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        QTRY_VERIFY(ui.item("play")->isEnabled());
+        auto &library = ui.backend.library;
+        ui.click("browse");
+        QTRY_COMPARE(ui.item("card")->height(), 376.0);
+        QSignalSpy asked(&library, &Library::asked);
+        ui.click("libraryNext");
+        QCOMPARE(asked.takeFirst().first().toString(), "upnext");
+        ui.click("librarySearch");
+        QCOMPARE(asked.takeFirst().first().toString(), "search");
+        auto songs = [](const QString &id, const QString &title) {
+            return Library::Page {id, title, {{"1", "Night Crossing", "Low Tide", 0, "spotify:track:1"},
+                {"2", "A very long song title that has to end before the button", "Somebody", 1, "spotify:track:2"}, {"3", "My own file", "Me", 2}}, 3, false};
+        };
+        auto inRow = [&](const QString &name) {
+            QQuickItem *hit = nullptr;
+            std::function<void(QQuickItem *)> walk = [&](QQuickItem *at) {
+                if (at->objectName() == name && at->isVisible()) hit = at;
+                for (auto *child : at->childItems()) walk(child);
+            };
+            walk(ui.item("libraryList"));
+            return hit;
+        };
+        auto press = [&](QQuickItem *at) {
+            QTest::mouseClick(ui.window, Qt::LeftButton, Qt::NoModifier, at->mapToScene(at->boundingRect().center()).toPoint());
+        };
+        library.show(songs("abc", "Late night drive"));
+        QTRY_VERIFY(inRow("queue1"));
+        QVERIFY(!inRow("queue2")); // A local file cannot be queued.
+        ui.capture("songs-queue");
+        press(inRow("queue1"));
+        QCOMPARE(asked.size(), 1); // The row under the button does not start the song.
+        QCOMPARE(asked.takeFirst(), QVariantList({"queue", 1, QString()}));
+        library.show(songs("*queue", "Następne"));
+        QTRY_VERIFY(inRow("song0"));
+        press(inRow("song0"));
+        QVERIFY(asked.isEmpty() && !ui.item("libraryPlay")->isVisible());
+        // Typing: one request after a pause, Enter at once, Escape leaves.
+        library.show({"*search", "Szukaj", {}, 0, false});
+        auto *query = ui.item("libraryQuery");
+        QTRY_VERIFY(query->isVisible());
+        ui.window->requestActivate();
+        QTRY_VERIFY(query->hasActiveFocus());
+        ui.capture("search-empty");
+        for (const char key : {'l', 'o', 'w'})
+            QTest::keyClick(ui.window, key);
+        QTRY_COMPARE(asked.size(), 1);
+        QCOMPARE(asked.takeFirst(), QVariantList({"find", -1, "low"}));
+        library.show(songs("*search", "Szukaj"));
+        QCOMPARE(query->property("text").toString(), "low"); // New results keep the text and the cursor.
+        QVERIFY(query->hasActiveFocus());
+        QTRY_VERIFY(inRow("song0"));
+        ui.capture("search");
+        QTest::keyClick(ui.window, Qt::Key_Return);
+        QCOMPARE(asked.size(), 1);
+        asked.clear();
+        press(inRow("song0"));
+        QCOMPARE(asked.takeFirst(), QVariantList({"play", 0, QString()}));
+        QTest::keyClick(ui.window, Qt::Key_Escape);
+        QCOMPARE(asked.takeFirst().first().toString(), "back");
+        // Holding the heart chooses a playlist and does not like the song as well.
+        library.show({});
+        ui.backend.put("like", QVariantMap {{"on", false}});
+        auto *heart = ui.item("heart");
+        QTRY_VERIFY(heart->isVisible());
+        const auto at = heart->mapToScene(heart->boundingRect().center()).toPoint();
+        QTest::mousePress(ui.window, Qt::LeftButton, {}, at);
+        QTest::qWait(1000);
+        QTest::mouseRelease(ui.window, Qt::LeftButton, {}, at);
+        QCOMPARE(asked.size(), 1);
+        QCOMPARE(asked.takeFirst().first().toString(), "pick");
+        library.show({"*pick", "Dodaj do playlisty", {{"p1", "Moja", "Bart", 0}}, 1, false});
+        QTRY_VERIFY(inRow("song0"));
+        press(inRow("song0"));
+        QCOMPARE(asked.takeFirst(), QVariantList({"choose", 0, QString()}));
+    }
+
+    void sharedLook()
+    {
+        Scene ui("Settings");
+        QVERIFY(ui.window && QTest::qWaitForWindowExposed(ui.window));
+        ui.language("pl");
+        ui.window->resize(1582, 1300);
+        QTest::qWait(60);
+        auto other = ui.prefs.cfg;
+        other["style"] = "halo";
+        other["palette"] = "lagoon";
+        other["glowSize"] = 21;
+        other["sparks"] = true;
+        auto *field = ui.item("themeCode");
+        auto message = [&] { return ui.item("themeMessage")->property("text").toString(); };
+        // A control already touched must still follow the code.
+        ui.click("sparks");
+        ui.click("sparks");
+        field->setProperty("text", "HUM1-broken");
+        ui.click("themeUse");
+        QVERIFY(message().contains("uszkodzony"));
+        field->setProperty("text", ui.prefs.shareLook(other));
+        ui.click("themeUse");
+        QVERIFY(message().startsWith("Tak to"));
+        const auto draft = ui.window->property("draft").toMap();
+        for (const auto &key : Prefs::lookKeys())
+            QVERIFY2(draft[key] == other[key] || draft[key].toInt() == other[key].toInt(), qPrintable(key));
+        QCOMPARE(draft["style"].toString(), "halo");
+        QVERIFY(ui.prefs.cfg["style"] != "halo"); // Only a preview so far.
+        ui.item("stream")->setProperty("checked", true);
+        QTest::qWait(60);
+        ui.capture("settings-070");
+        ui.click("apply");
+        QCOMPARE(ui.prefs.cfg["palette"].toString(), "lagoon");
+        QVERIFY(ui.prefs.cfg["stream"].toBool());
+        ui.click("themeCopy");
+        QCOMPARE(field->property("text").toString(), ui.prefs.shareLook(ui.prefs.cfg));
+    }
+
     void heartBesideTheTitle()
     {
         Scene ui;
@@ -1104,7 +1228,7 @@ private slots:
     {
         Scene ui("Settings");
         QVERIFY(ui.window && QTest::qWaitForWindowExposed(ui.window));
-        ui.window->resize(1582, 856); // Everything fits without scrolling.
+        ui.window->resize(1582, 1200); // Everything fits without scrolling.
         QTest::qWait(60);
         QSignalSpy actions(&ui.backend, &Backend::action);
         auto *button = ui.item("updateButton");

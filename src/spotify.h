@@ -27,6 +27,12 @@ struct SpotifyAccount {
         const auto allowed = scope.split(' ');
         return allowed.contains("user-library-read") && allowed.contains("user-library-modify");
     }
+    // Everything HUM can do now, including adding songs to playlists since 0.7.
+    bool complete() const
+    {
+        const auto allowed = scope.split(' ');
+        return library() && allowed.contains("playlist-modify-private") && allowed.contains("playlist-modify-public");
+    }
     bool take(const QJsonObject &token);
     static SpotifyAccount load(const QString &file);
     bool save(const QString &file) const;
@@ -43,7 +49,10 @@ private:
     using Done = std::function<void(int status, const QJsonObject &body)>;
     void reload();
     void sync();
-    void handle(const QString &verb, int index);
+    void handle(const QString &verb, int index, const QString &text = {});
+    void pick();
+    void choose(const Library::Row &list);
+    void enqueue(const QString &uri);
     void fetch(std::function<void()> then = {});
     void playLiked(int index);
     void play(const QJsonObject &body, const QString &device = {});
@@ -51,6 +60,8 @@ private:
     void lookUp();
     void check(const QString &id);
     void toggleLike();
+    void likeNow();
+    void tell(const QString &notice);
     void showLike(bool on, const QString &error = {});
     void send(const QByteArray &verb, const QString &path, const QJsonObject &body, Done done, bool again = false);
     void refresh(std::function<void(int status)> then);
@@ -69,11 +80,13 @@ private:
     quint64 serial = 0; // Replies for a list that is no longer shown are dropped.
     bool open = false;
 
+    QString me, term, picked; // The account's id, the search, and the song to add to a playlist.
     QString tune, track; // What plays, and its Spotify id once that is known.
-    QTimer settle, complaint; // Skipping through songs must not cost a request each.
+    QTimer settle, complaint, notice; // Skipping through songs must not cost a request each.
     QElapsedTimer checked;
     quint64 seek = 0;
     bool expanded = false, saving = false;
+    bool wish = false; // The shortcut waits for the song to be recognized.
 };
 
 // Runs in the settings window: signs in through the browser with PKCE, so no

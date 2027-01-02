@@ -6,7 +6,7 @@
 class Backend;
 
 // Publishes backend "focus" {app, screen} from the Windows foreground window,
-// like Focus does from Hyprland. Hooked only while cfg.follow is on.
+// like Focus does from Hyprland. Hooked only while cfg.follow or cfg.gameSafe is on.
 class WinFocus final : public QObject {
 public:
     explicit WinFocus(Backend &owner);

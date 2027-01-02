@@ -54,7 +54,8 @@ WinFocus::~WinFocus()
 
 void WinFocus::sync()
 {
-    const bool wanted = b.data.value("cfg").toMap().value("follow").toBool();
+    const auto cfg = b.data.value("cfg").toMap();
+    const bool wanted = cfg.value("follow").toBool() || cfg.value("gameSafe").toBool();
     if (wanted == watch.isActive())
         return;
     if (wanted) {
