@@ -117,6 +117,10 @@ App look(const QString &id)
         }
         app.icon = iconOf(item.p);
     }
+    // Installed by Squirrel, as Tidal is: "com.squirrel.TIDAL.TIDAL". The shortcut may
+    // point to the installer's Update.exe.
+    if (id.startsWith("com.squirrel.") && (app.exe.isEmpty() || app.exe == "update.exe"))
+        app.exe = id.section('.', -1).toLower() + ".exe";
     if (app.exe.isEmpty() && app.package.isEmpty()) {
         // "Chrome", "MSEdge", "Brave.Profile1": match a running program exactly.
         // Firefox registers a hash of its install folder instead.
@@ -168,10 +172,12 @@ QString executable(quint32 pid)
 Processes processesFor(const App &app, const QSet<quint32> &audible)
 {
     Processes result;
+    // Tidal plays through a program of its own.
+    const QString helper = app.exe == "tidal.exe" ? "tidalplayer.exe" : app.exe;
     QHash<quint32, quint32> parents;
     for (const auto &entry : running()) {
         parents.insert(entry.pid, entry.parent);
-        if (app.package.isEmpty() ? !app.exe.isEmpty() && entry.exe == app.exe : packageOf(entry.pid) == app.package)
+        if (app.package.isEmpty() ? !app.exe.isEmpty() && (entry.exe == app.exe || entry.exe == helper) : packageOf(entry.pid) == app.package)
             result.all.insert(entry.pid);
     }
     QHash<quint32, bool> roots; // Root process, and whether its tree makes sound.

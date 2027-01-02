@@ -19,6 +19,7 @@
 #include "prefs.h"
 #include "remote.h"
 #include "spotify.h"
+#include "tidal.h"
 #include "stream.h"
 #include "surface.h"
 #include "theme.h"
@@ -200,6 +201,8 @@ static int run(int argc, char* argv[])
     std::unique_ptr<Players> players;
     std::unique_ptr<Audio> audio;
     std::unique_ptr<Spotify> spotify;
+    std::unique_ptr<Tidal> tidal;
+    std::unique_ptr<TidalLogin> tidalLogin;
     std::unique_ptr<Stream> stream;
     std::unique_ptr<SpotifyLogin> spotifyLogin;
 
@@ -242,6 +245,9 @@ static int run(int argc, char* argv[])
             lyrics->setParent(&backend);
             audio = std::make_unique<Audio>(backend);
             spotify = std::make_unique<Spotify>(backend, dir + "/spotify.json");
+#ifdef Q_OS_WIN // A beta; elsewhere the links open no official app.
+            tidal = std::make_unique<Tidal>(backend, dir + "/tidal.json");
+#endif
             stream = std::make_unique<Stream>(backend, w->findChild<QObject *>("card"));
             QObject::connect(&backend, &Backend::action, &app, [](QString c) {
                 if (c == "settings" && !QProcess::startDetached(QCoreApplication::applicationFilePath(), { "settings" }))
@@ -288,6 +294,9 @@ static int run(int argc, char* argv[])
     }
     if (prefsOnly && !shot) {
         spotifyLogin = std::make_unique<SpotifyLogin>(backend, state + "/hum/spotify.json");
+#ifdef Q_OS_WIN
+        tidalLogin = std::make_unique<TidalLogin>(backend, state + "/hum/tidal.json");
+#endif
         // The running HUD downloads and installs; this window shows how far it is.
         auto *poll = new QTimer(&app);
         auto refresh = [&backend, dir = state + "/hum"] {

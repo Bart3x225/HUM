@@ -24,6 +24,7 @@ ApplicationWindow {
     readonly property var styles: ["sharp", "modern", "rounded", "glass", "capsule", "halo", "duo", "custom"]
     readonly property var palettes: ["cover"].concat(system ? ["omarchy"] : [], ["dusk", "lagoon", "peach", "matcha", "paper", "mono", "manual"])
     readonly property bool windows: Qt.platform.os === "windows"
+    readonly property bool tidal: windows || !!backend.s.tidal // Only Windows has the official app.
     readonly property bool system: windows || prefs.omarchy // Has colors of its own to follow.
     readonly property var glowStyles: ["soft", "neon", "rainbow", "breathe"]
     readonly property var languages: ["auto", "en", "pl", "da"]
@@ -489,17 +490,17 @@ ApplicationWindow {
                 readonly property real columnWidth: (width - gutter - gap * (columns - 1)) / columns
                 // Fixed places per column count: opening an option never reshuffles tiles.
                 readonly property var plan: [
-                    [[0, 1, 2, 3, 4, 5, 8, 9, 6, 7]],
-                    [[0, 3, 6, 7], [1, 2, 4, 5, 8, 9]],
-                    [[0, 4, 8], [1, 2, 6], [3, 5, 7, 9]],
-                    [[0, 6], [1, 2, 9], [3, 5, 8], [4, 7]]
+                    [[0, 1, 2, 3, 4, 5, 8, 10, 9, 6, 7]],
+                    [[0, 3, 6, 7, 10], [1, 2, 4, 5, 8, 9]],
+                    [[0, 4, 8], [1, 2, 6, 10], [3, 5, 7, 9]],
+                    [[0, 6], [1, 2, 9], [3, 5, 8], [4, 7, 10]]
                 ][columns - 1]
-                readonly property var tiles: [lookTile, glowTile, particleTile, soundTile, behaviourTile, onlineTile, keysTile, updatesTile, spotifyTile, streamTile]
+                readonly property var tiles: [lookTile, glowTile, particleTile, soundTile, behaviourTile, onlineTile, keysTile, updatesTile, spotifyTile, streamTile, tidalTile]
                 function above(slot: int, column: int): real {
                     let y = 0
                     for (const other of plan[column] || []) {
                         if (other === slot) break
-                        y += (tiles[other] as Item).height + gap
+                        if (other !== 10 || win.tidal) y += (tiles[other] as Item).height + gap
                     }
                     return y
                 }
@@ -827,47 +828,55 @@ ApplicationWindow {
                         checked: win.initial.https
                     }
                 }
-                Tile {
-                    id: spotifyTile; slot: 8; title: "Spotify"
-                    readonly property var link: backend.s.spotify || ({})
+                component ServiceTile: Tile {
+                    id: service
+                    required property string key     // In the state, and in the names of controls.
+                    property string prefix           // Of its commands.
+                    required property string page    // Where an app is created.
+                    required property string intro
+                    required property string ready
+                    required property string setup
+                    required property string visit
+                    required property var problems
+                    readonly property var link: backend.s[key] || ({})
                     readonly property bool waiting: link.phase === "waiting"
                     readonly property bool linked: !!link.connected && !waiting
                     readonly property bool outdated: linked && !link.library
                     Caption {
-                        objectName: "spotifyStatus"
+                        objectName: service.key + "Status"
                         Layout.fillWidth: true
-                        text: spotifyTile.outdated ? qsTr("Connected, but newer features need your approval. Connect again once.")
-                            : spotifyTile.linked ? qsTr("Connected. The expanded card has your playlists, search, the queue and a heart for the current song.")
-                            : spotifyTile.waiting ? qsTr("Approve HUM in your browser and keep this window open.")
-                            : qsTr("Choose playlists and songs on the card. Needs Spotify Premium and your own free Spotify app.")
+                        text: service.outdated ? qsTr("Connected, but newer features need your approval. Connect again once.")
+                            : service.linked ? service.ready
+                            : service.waiting ? qsTr("Approve HUM in your browser and keep this window open.")
+                            : service.intro
                     }
                     ColumnLayout {
-                        visible: !spotifyTile.linked && !spotifyTile.waiting
+                        visible: !service.linked && !service.waiting
                         Layout.fillWidth: true
                         spacing: 6
                         Caption {
                             Layout.fillWidth: true
                             color: win.ink
-                            text: qsTr("1. Create an app on Spotify's page. Select Web API and use this Redirect URI:")
+                            text: service.setup
                         }
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 8
                             PlainField {
-                                id: redirectField; objectName: "spotifyRedirect"
+                                id: redirectField; objectName: service.key + "Redirect"
                                 label: "Redirect URI"
                                 readOnly: true
-                                text: spotifyTile.link.redirect || ""
+                                text: service.link.redirect || ""
                             }
                             ActionButton {
-                                objectName: "spotifyCopy"
+                                objectName: service.key + "Copy"
                                 text: qsTr("Copy")
                                 onClicked: { redirectField.selectAll(); redirectField.copy() }
                             }
                         }
                         ActionButton {
-                            text: qsTr("Open Spotify's page")
-                            onClicked: Qt.openUrlExternally("https://developer.spotify.com/dashboard/create")
+                            text: service.visit
+                            onClicked: Qt.openUrlExternally(service.page)
                         }
                         Caption {
                             Layout.fillWidth: true
@@ -875,49 +884,77 @@ ApplicationWindow {
                             text: qsTr("2. Paste the Client ID of that app:")
                         }
                         PlainField {
-                            id: clientField; objectName: "spotifyClient"
+                            id: clientField; objectName: service.key + "Client"
                             label: "Client ID"
                             maximumLength: 64
                             onAccepted: if (connectButton.enabled) connectButton.clicked()
                             // Typing would break a plain binding, and the value only matters once.
-                            Component.onCompleted: text = spotifyTile.link.client || ""
+                            Component.onCompleted: text = service.link.client || ""
                             Connections {
-                                target: spotifyTile
-                                function onLinkChanged() { if (!clientField.text && !clientField.activeFocus) clientField.text = spotifyTile.link.client || "" }
+                                target: service
+                                function onLinkChanged() { if (!clientField.text && !clientField.activeFocus) clientField.text = service.link.client || "" }
                             }
                         }
                     }
                     Caption {
-                        objectName: "spotifyError"
+                        objectName: service.key + "Error"
                         Layout.fillWidth: true
                         visible: !!text
                         color: theme.colors.red
-                        text: ({
-                            client: qsTr("A Client ID has 32 characters: digits and letters a–f."),
-                            denied: qsTr("Spotify was not connected."),
+                        text: service.problems[service.link.error] || ({
                             timeout: qsTr("The sign-in took too long. Try again."),
-                            refused: qsTr("Spotify refused. Check your app on its developer page."),
-                            network: qsTr("No connection to Spotify."),
                             browser: qsTr("Could not open the browser."),
-                            port: qsTr("HUM could not wait for Spotify's answer."),
                             save: qsTr("Could not save. Check file permissions.")
-                        })[spotifyTile.link.error] || ""
+                        })[service.link.error] || ""
                     }
                     ActionButton {
-                        objectName: "spotifyAgain"
-                        visible: spotifyTile.outdated
+                        objectName: service.key + "Again"
+                        visible: service.outdated
                         primary: true
                         text: qsTr("Connect again")
-                        onClicked: backend.library.ask("connect", -1, spotifyTile.link.client || "")
+                        onClicked: backend.library.ask(service.prefix + "connect", -1, service.link.client || "")
                     }
                     ActionButton {
-                        id: connectButton; objectName: "spotifyButton"
-                        primary: !spotifyTile.linked && !spotifyTile.waiting
+                        id: connectButton; objectName: service.key + "Button"
+                        primary: !service.linked && !service.waiting
                         enabled: !primary || !!clientField.text.trim()
                         opacity: enabled ? 1 : 0.5
-                        text: spotifyTile.linked ? qsTr("Disconnect") : spotifyTile.waiting ? qsTr("Cancel") : qsTr("Connect")
-                        onClicked: backend.library.ask(spotifyTile.linked ? "disconnect" : spotifyTile.waiting ? "cancel" : "connect", -1, clientField.text)
+                        text: service.linked ? qsTr("Disconnect") : service.waiting ? qsTr("Cancel") : qsTr("Connect")
+                        onClicked: backend.library.ask(service.prefix + (service.linked ? "disconnect" : service.waiting ? "cancel" : "connect"), -1, clientField.text)
                     }
+                }
+                ServiceTile {
+                    id: spotifyTile; slot: 8; title: "Spotify"
+                    key: "spotify"
+                    page: "https://developer.spotify.com/dashboard/create"
+                    intro: qsTr("Choose playlists and songs on the card. Needs Spotify Premium and your own free Spotify app.")
+                    ready: qsTr("Connected. The expanded card has your playlists, search, the queue and a heart for the current song.")
+                    setup: qsTr("1. Create an app on Spotify's page. Select Web API and use this Redirect URI:")
+                    visit: qsTr("Open Spotify's page")
+                    problems: ({
+                        client: qsTr("A Client ID has 32 characters: digits and letters a–f."),
+                        denied: qsTr("Spotify was not connected."),
+                        refused: qsTr("Spotify refused. Check your app on its developer page."),
+                        network: qsTr("No connection to Spotify."),
+                        port: qsTr("HUM could not wait for Spotify's answer.")
+                    })
+                }
+                ServiceTile {
+                    id: tidalTile; slot: 10; title: "Tidal · beta"
+                    visible: win.tidal
+                    key: "tidal"; prefix: "tidal-"
+                    page: "https://developer.tidal.com/dashboard"
+                    intro: qsTr("Choose playlists and songs on the card. Needs the Tidal app for Windows and your own free app on Tidal's developer page.")
+                    ready: qsTr("Connected. The expanded card has your playlists, search and a heart for the current song.")
+                    setup: qsTr("1. Create an app on Tidal's page. In its settings turn on the scopes collection, playlists (read and write) and search.read, and add this Redirect URI:")
+                    visit: qsTr("Open Tidal's page")
+                    problems: ({
+                        client: qsTr("This is not a Client ID. Copy it from your app on Tidal's page."),
+                        denied: qsTr("Tidal was not connected. Check the scopes and the Redirect URI of your app."),
+                        refused: qsTr("Tidal refused. Check your app on its developer page."),
+                        network: qsTr("No connection to Tidal."),
+                        port: qsTr("HUM could not wait for Tidal's answer.")
+                    })
                 }
                 Tile {
                     id: streamTile; slot: 9; title: qsTr("Streaming")

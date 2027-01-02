@@ -11,6 +11,7 @@ ApplicationWindow {
     height: Math.round(content.height * hudScale)
 
     readonly property var s: backend.s
+    readonly property bool tidal: win.s.service === "tidal"
     readonly property bool openPanel: s.mode === "pinned" || s.mode === "hover"
     readonly property real hudScale: Math.min(160, Math.max(75, s.cfg.scale ?? 100)) / 100
     readonly property bool showLyrics: s.cfg.lyrics === true && (s.lyrics?.index ?? -1) >= 0
@@ -72,16 +73,16 @@ ApplicationWindow {
             errorText: win.s.configError ? qsTr("Invalid settings")
                      : win.s.audioError ? qsTr("No audio monitor")
                      : win.s.controlError ? qsTr("Control unavailable")
-                     : win.s.like?.error === "scope" ? qsTr("Reconnect Spotify")
-                     : win.s.like?.error ? qsTr("Spotify did not save it") : ""
+                     : win.s.like?.error === "scope" ? (win.tidal ? qsTr("Reconnect Tidal") : qsTr("Reconnect Spotify"))
+                     : win.s.like?.error ? (win.tidal ? qsTr("Tidal did not save it") : qsTr("Spotify did not save it")) : ""
             like: win.openPanel ? win.s.like || ({}) : ({})
 
             readonly property string notice: ({
                 liked: qsTr("Added to Liked Songs"),
                 already: qsTr("Already in Liked Songs"),
-                nothing: qsTr("No Spotify song is playing"),
-                connect: qsTr("Connect Spotify in Settings"),
-                failed: qsTr("Spotify did not save it"),
+                nothing: win.tidal ? qsTr("Tidal does not know this song") : qsTr("No Spotify song is playing"),
+                connect: win.tidal ? qsTr("Connect Tidal in Settings") : qsTr("Connect Spotify in Settings"),
+                failed: win.tidal ? qsTr("Tidal did not save it") : qsTr("Spotify did not save it"),
                 queued: qsTr("Added to the queue"),
                 added: qsTr("Added to the playlist")
             })[win.s.notice] || ""

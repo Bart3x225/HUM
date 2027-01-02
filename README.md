@@ -95,6 +95,21 @@ Spotify only lets individual developers serve a handful of people, so each HUM u
 - Spotify asks you to connect again every six months.
 - HUM asks Spotify for your playlists only when you open the list, and whether you like the current song only while the card is expanded or when you use the shortcut. What you type into the search goes to Spotify. The sign-in is kept in `~/.local/state/hum/spotify.json`, readable only by you; on Windows it is also encrypted for your account. **Disconnect** deletes it from HUM. To withdraw access completely, remove the app in your Spotify account as well.
 
+## Tidal (beta, Windows)
+
+With Tidal connected, the card has your playlists, your liked songs, search and the heart, as with Spotify. It works with the official Tidal app for Windows. Title, cover, bars and buttons need no connection at all.
+
+1. Open **Settings → Tidal · beta** and click **Open Tidal's page**. Sign in and create an app. In its settings turn on the scopes `collection.read`, `collection.write`, `playlists.read`, `playlists.write` and `search.read`, and add `http://localhost:8898/callback` as the Redirect URI, exactly like this.
+2. Copy the app's **Client ID**, paste it into HUM and click **Connect**. HUM does not need the Client Secret.
+3. Approve HUM in your browser. Keep the settings window open until it says **Connected**.
+
+- Tidal offers no remote control, so HUM opens the chosen song or playlist in the Tidal app. What plays after a single song is up to Tidal. There is no queue.
+- If the Tidal window comes to the front, HUM tries to give your game its place back.
+- Tidal tells Windows only the title and the artist, so HUM finds the song through Tidal's search. If it is not sure, it shows no heart.
+- HUM reads the list of your liked songs when you first expand the card. With a large collection the heart may appear after a while.
+- While the card is expanded, or when you use the like shortcut, the title and artist of the current Tidal song go to Tidal's search. The sign-in is encrypted for your Windows account, and **Disconnect** deletes it.
+- With both services connected, the card serves the one that plays.
+
 ## Show the card on a stream
 
 Turn on **Settings → Streaming**, save, and add the address as a source of 720 × 208:

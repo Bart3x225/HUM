@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(hum VERSION 0.7.0 LANGUAGES CXX)
+project(hum VERSION 0.8.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -60,7 +60,7 @@ endif()
 
 # The tests load the real QML, so they carry the resources too.
 enable_testing()
-set(groups hum surface ui update spotify stream)
+set(groups hum surface ui update spotify tidal stream)
 if(WIN32)
   list(APPEND groups windows)
 else()

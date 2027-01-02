@@ -1,5 +1,23 @@
 #include "backend.h"
 
+namespace {
+// Two services may be connected. The card serves the one that plays, and does not
+// switch while its list is open.
+QString serviceFor(const QVariantMap &data)
+{
+    auto connected = [&](const QString &name) { return data.value(name).toMap().value("connected").toBool(); };
+    const auto now = data.value("service").toString();
+    if (connected(now) && data.value("browse").toBool())
+        return now;
+    const auto media = data.value("media").toMap();
+    const auto player = media.value("id").toString() + ' ' + media.value("desktop").toString();
+    for (const QString name : {"tidal", "spotify"})
+        if (connected(name) && player.contains(name, Qt::CaseInsensitive))
+            return name;
+    return connected(now) ? now : connected("spotify") ? "spotify" : connected("tidal") ? "tidal" : "";
+}
+}
+
 Backend::Backend(QObject *parent) : QObject(parent)
 {
     idle.setObjectName("idleDeadline");
@@ -43,6 +61,7 @@ void Backend::put(QString k, QVariant v)
     data.insert(k, v);
     if (k == "mode" && v != "pinned" && v != "hover")
         data["browse"] = false;
+    data["service"] = serviceFor(data);
     if (k == "cfg" || k == "media" || k == "mode") syncIdle();
     emit changed();
 }

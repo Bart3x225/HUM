@@ -766,6 +766,58 @@ private slots:
         QCOMPARE(asked.takeFirst(), QVariantList({"choose", 0, QString()}));
     }
 
+    void tidalOnTheCardAndInSettings()
+    {
+        {
+            Scene ui("Settings");
+            QVERIFY(ui.window && QTest::qWaitForWindowExposed(ui.window));
+            ui.language("pl");
+#ifndef Q_OS_WIN
+            QVERIFY(!ui.item("tidalButton")->isVisible()); // A beta for Windows only.
+#endif
+            ui.backend.put("tidal", QVariantMap {{"connected", false}, {"redirect", "http://localhost:8898/callback"}});
+            ui.window->resize(1582, 1700);
+            QTest::qWait(80);
+            QCOMPARE(ui.item("tidalRedirect")->property("text").toString(), "http://localhost:8898/callback");
+            QSignalSpy asked(&ui.backend.library, &Library::asked);
+            ui.item("tidalClient")->setProperty("text", "g5wLq3a1BkdLqoca");
+            ui.click("tidalButton");
+            QCOMPARE(asked.takeFirst(), QVariantList({"tidal-connect", -1, "g5wLq3a1BkdLqoca"}));
+            ui.backend.put("tidal", QVariantMap {{"connected", false}, {"error", "denied"}, {"redirect", "http://localhost:8898/callback"}});
+            QVERIFY(ui.item("tidalError")->isVisible() && !ui.item("spotifyError")->isVisible());
+            ui.capture("tidal-settings");
+            ui.backend.put("tidal", QVariantMap {{"connected", true}, {"library", true}});
+            QTest::qWait(50);
+            ui.click("tidalButton");
+            QCOMPARE(asked.takeFirst().first().toString(), "tidal-disconnect");
+        }
+        Scene ui;
+        QVERIFY(ui.window);
+        ui.language("pl");
+        ui.populate();
+        ui.backend.put("tidal", QVariantMap {{"connected", true}});
+        QCOMPARE(ui.backend.data["service"].toString(), "tidal");
+        ui.backend.command("expand");
+        ui.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        QTRY_VERIFY(ui.item("play")->isEnabled());
+        ui.click("browse");
+        QTRY_COMPARE(ui.item("card")->height(), 376.0);
+        ui.backend.library.show({"", "", {{"*liked", "Polubione utwory", "", 0}, {"1", "Night drive", "Utwory: 12", 0}}, 2, false});
+        QTRY_VERIFY(ui.item("librarySearch")->isVisible());
+        QVERIFY(!ui.item("libraryNext")->isVisible());
+        QTest::qWait(300);
+        ui.capture("tidal-card");
+        ui.backend.library.show({"*liked", "Polubione utwory", {}, 0, false});
+        QVERIFY(!ui.item("libraryPlay")->isVisible());
+        ui.backend.library.report(false, "device");
+        QTest::qWait(50);
+        ui.capture("tidal-error");
+        QTest::mouseMove(ui.window, {5, 5}); // A hovered button would show its own hint.
+        ui.backend.put("notice", "nothing");
+        QTRY_COMPARE(ui.item("artist")->property("text").toString(), "Tidal nie zna tego utworu");
+    }
+
     void sharedLook()
     {
         Scene ui("Settings");

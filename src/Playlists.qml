@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Shapes
 
-// Your Spotify playlists and their songs, below the controls. The card never takes
+// Your playlists on Spotify or Tidal and their songs, below the controls. The card never takes
 // the keyboard, so everything here works with the pointer alone.
 Item {
     id: shelf
@@ -11,7 +11,15 @@ Item {
     readonly property var songs: backend.library
     readonly property string kind: songs.kind
     readonly property bool finding: kind === "search"
-    readonly property string problem: ({
+    readonly property bool tidal: backend.s.service === "tidal"
+    readonly property string problem: (tidal ? {
+        login: qsTr("Connect Tidal again in Settings."),
+        network: qsTr("No connection to Tidal."),
+        limit: qsTr("Tidal's request limit is used up. Try again later."),
+        device: qsTr("Could not open the Tidal app. Is it installed?"),
+        refused: qsTr("Tidal refused. Check your app on its developer page."),
+        service: qsTr("Tidal did not answer correctly. Try again.")
+    } : {
         login: qsTr("Connect Spotify again in Settings."),
         network: qsTr("No connection to Spotify."),
         limit: qsTr("Spotify's request limit is used up. Try again later."),
@@ -88,7 +96,7 @@ Item {
         }
         Glyph {
             objectName: "libraryPlay"
-            visible: shelf.kind === "list" || shelf.kind === "liked"
+            visible: shelf.kind === "list" || (shelf.kind === "liked" && !shelf.tidal)
             anchors.right: parent.right
             solid: true
             text: qsTr("Play the whole playlist")
@@ -101,6 +109,7 @@ Item {
             spacing: 2
             Glyph {
                 objectName: "libraryNext"
+                visible: !shelf.tidal // Its API has no queue.
                 text: qsTr("Up next")
                 path: "M3 5H17 M3 10H11 M3 15H11 M14 9.5V16L18.5 12.8Z"
                 onClicked: shelf.songs.ask("upnext")

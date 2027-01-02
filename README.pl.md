@@ -89,6 +89,21 @@ Spotify pozwala prywatnym twórcom obsłużyć tylko kilka osób, dlatego każdy
 - Co sześć miesięcy Spotify wymaga ponownego połączenia.
 - HUM pobiera playlisty dopiero po otwarciu listy, a polubienie bieżącego utworu sprawdza tylko przy rozwiniętej karcie lub po użyciu skrótu. Tekst wpisany w szukaniu trafia do Spotify. Dane logowania są w `~/.local/state/hum/spotify.json` i może je odczytać tylko Twoje konto, a na Windowsie są też zaszyfrowane. **Rozłącz** usuwa je z HUM. Aby całkiem cofnąć dostęp, usuń też aplikację na swoim koncie Spotify.
 
+## Tidal (beta, Windows)
+
+Po połączeniu z Tidalem masz na karcie playlisty, polubione, szukanie i serduszko, tak jak przy Spotify. Działa to z oficjalną aplikacją Tidal na Windowsa. Tytuł, okładka, słupki i przyciski nie wymagają żadnego łączenia.
+
+1. Otwórz **Ustawienia → Tidal · beta** i kliknij **Otwórz stronę Tidala**. Zaloguj się i utwórz aplikację. W jej ustawieniach włącz uprawnienia `collection.read`, `collection.write`, `playlists.read`, `playlists.write` i `search.read`, a jako Redirect URI dodaj dokładnie `http://localhost:8898/callback`.
+2. Skopiuj **Client ID** aplikacji, wklej go w HUM i kliknij **Połącz**. HUM nie potrzebuje Client Secret.
+3. Zatwierdź HUM w przeglądarce. Nie zamykaj okna ustawień, dopóki nie pojawi się **Połączono**.
+
+- Tidal nie pozwala sterować sobą z zewnątrz, więc HUM otwiera wybrany utwór lub playlistę w aplikacji Tidal. O tym, co zagra po pojedynczym utworze, decyduje Tidal. Kolejki nie ma.
+- Jeśli okno Tidala wyskoczy na wierzch, HUM spróbuje oddać miejsce grze.
+- Tidal podaje Windowsowi tylko tytuł i wykonawcę, więc HUM znajduje utwór przez wyszukiwarkę Tidala. Jeśli nie ma pewności, nie pokazuje serduszka.
+- HUM wczytuje listę polubionych, gdy pierwszy raz rozwiniesz kartę. Przy dużej kolekcji serduszko może pojawić się po chwili.
+- Przy rozwiniętej karcie lub po użyciu skrótu do polubienia tytuł i wykonawca bieżącego utworu z Tidala trafiają do jego wyszukiwarki. Dane logowania są zaszyfrowane dla Twojego konta Windows, a **Rozłącz** je usuwa.
+- Gdy połączysz oba serwisy, karta obsługuje ten, który gra.
+
 ## Karta na streamie
 
 Włącz **Ustawienia → Transmisja**, zapisz i dodaj adres jako źródło o rozmiarze 720 × 208:

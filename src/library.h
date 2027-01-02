@@ -23,6 +23,7 @@ public:
         QList<Row> rows;
         int offset = 0;
         bool more = false;
+        QString next = {}; // Where the next page is, for services that count no offsets.
     };
     using QAbstractListModel::QAbstractListModel;
 

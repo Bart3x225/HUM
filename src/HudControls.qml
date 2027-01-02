@@ -12,7 +12,7 @@ Item {
     readonly property real lengthUs: hud.media.length || 0
     readonly property real positionUs: backend.s.position ?? -1
     // A seventh button fits when all of them move closer.
-    readonly property bool spotify: !!backend.s.spotify?.connected || !!backend.s.browse
+    readonly property bool spotify: !!backend.s.service || !!backend.s.browse
     readonly property bool adjusting: scrub.active || volume.active
     function clock(us: real): string {
         if (us < 0 || !lengthUs) return "–:––"
