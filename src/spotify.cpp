@@ -192,7 +192,10 @@ void Spotify::sync()
         b.library.report(false);
     }
     // Only the search needs the keyboard; the game has it at all other times.
-    b.put("typing", now && b.library.page.id == found);
+    const bool typing = now && b.library.page.id == found;
+    b.put("typing", typing);
+    if (!typing && std::exchange(passing, false) && b.data.value("mode") == "pinned" && b.data.value("hover").toBool())
+        b.put("mode", "hover"); // It may close by itself again.
     if (now == open)
         return;
     open = now;
@@ -225,6 +228,7 @@ void Spotify::handle(const QString &verb, int index, const QString &text)
         term.clear();
         enter(found, tr("Search"));
         list.report(false);
+        passing = b.data.value("mode") == "hover";
         b.put("mode", "pinned"); // Leaving with the pointer must not end the typing.
         sync();
     } else if (verb == "find" && list.page.id == found) {

@@ -86,6 +86,7 @@ private:
     QElapsedTimer checked;
     quint64 seek = 0;
     bool expanded = false, saving = false;
+    bool passing = false; // The search pinned a card that was only open under the pointer.
     bool wish = false; // The shortcut waits for the song to be recognized.
 };
 

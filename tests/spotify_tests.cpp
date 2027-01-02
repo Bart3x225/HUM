@@ -419,6 +419,43 @@ private slots:
         QVERIFY(!hud.b.data["typing"].toBool());
     }
 
+    void searchGivesTheCardBack()
+    {
+        Hud hud;
+        auto mode = [&] { return hud.b.data["mode"].toString(); };
+        hud.b.put("hover", true);
+        hud.b.command("expand");
+        hud.b.command("enter");
+        QCOMPARE(mode(), "hover");
+        hud.b.command("browse");
+        hud.net.take()->complete(list("p", 0, 2, false));
+        hud.b.library.ask("search");
+        QCOMPARE(mode(), "pinned"); // Stays open while you type.
+        hud.b.library.ask("find", -1, "one");
+        hud.net.take()->complete({{"tracks", QJsonObject {{"items", QJsonArray {entry("s1", "Found")}}}}});
+        hud.b.library.ask("play", 0);
+        hud.net.take()->complete({}, 204);
+        QCOMPARE(mode(), "pinned");
+        hud.b.library.ask("back");
+        QCOMPARE(mode(), "hover");
+        QVERIFY(hud.b.data["browse"].toBool());
+        hud.b.command("leave");
+        QCOMPARE(mode(), "compact");
+        // Pinned with the shortcut, it stays pinned.
+        hud.b.command("expand");
+        hud.b.command("browse");
+        hud.b.library.ask("search");
+        hud.b.library.ask("back");
+        QCOMPARE(mode(), "pinned");
+        // Collapsed while typing, it must not open again.
+        hud.b.command("expand");
+        hud.b.command("enter");
+        hud.b.command("browse");
+        hud.b.library.ask("search");
+        hud.b.command("expand");
+        QCOMPARE(mode(), "compact");
+    }
+
     void addsToAPlaylist()
     {
         Hud hud;
