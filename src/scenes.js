@@ -1,10 +1,11 @@
 // Looks that some songs bring along. Shared by the card (QML) and the stream page,
 // so nothing here may depend on either. All drawings are HUM's own.
 
+// Each can be changed in the settings; cfg.looks holds only what differs from this.
 const sceneLooks = {
-    "soul":          { base: "#000000", ink: "#ffffff", accent: "#ff2020", curve: 0, face: "pixel", typed: true },
-    "soul-blue":     { base: "#000000", ink: "#ffffff", accent: "#3c6cff", curve: 0, face: "pixel", typed: true },
-    "fire":          { base: "#1c0603", ink: "#ffe9d6", accent: "#ff5a24", curve: 4, kick: 1.6 },
+    "soul":          { base: "#000000", ink: "#ffffff", accent: "#ff2020", curve: 0, face: "pixel", typed: true, opacity: 100 },
+    "soul-blue":     { base: "#000000", ink: "#ffffff", accent: "#3c6cff", curve: 0, face: "pixel", typed: true, opacity: 100 },
+    "fire":          { base: "#1c0603", ink: "#ffe9d6", accent: "#ff5a24", curve: 4, kick: 160 },
     "terminal":      { base: "#170d00", ink: "#ffb53a", accent: "#ff9a1f", curve: 6, face: "mono", typed: true },
     "terminal-blue": { base: "#03121c", ink: "#9fdcff", accent: "#38a9f5", curve: 6, face: "mono", typed: true },
     "blocks":        { base: "#0b1030", ink: "#ffffff", accent: "#37d6e0", curve: 4 }
@@ -69,16 +70,25 @@ function sceneStep(scene, state, bars) {
     }
 }
 
-function scenePaint(scene, state, ctx) {
+// From a color ("#rrggbb") towards black (share below 0) or white.
+function sceneShade(tone, share) {
+    return "#" + [1, 3, 5].map(at => {
+        const part = parseInt(tone.slice(at, at + 2), 16)
+        return Math.round(share < 0 ? part * (1 + share) : part + (255 - part) * share).toString(16).padStart(2, "0")
+    }).join("")
+}
+
+// With a `tone`, an accent color of the user's own, the drawing takes its shades.
+function scenePaint(scene, state, ctx, tone) {
     if (scene === "fire" && state.heat) {
-        const shades = ["#4a0d06", "#8c1a08", "#cf3510", "#f4641b", "#ffa02e", "#ffd75e", "#fff6c8"]
+        const shades = tone ? [-0.75, -0.5, -0.2, 0, 0.3, 0.6, 0.85].map(share => sceneShade(tone, share)) : ["#4a0d06", "#8c1a08", "#cf3510", "#f4641b", "#ffa02e", "#ffd75e", "#fff6c8"]
         state.heat.forEach((heat, i) => {
             if (heat < 0.12) return
             ctx.fillStyle = shades[Math.min(6, Math.floor((heat - 0.12) * 8))]
             ctx.fillRect(i % 24 * 3, Math.floor(i / 24) * 3, 3, 3)
         })
     } else if (scene === "blocks" && state.columns) {
-        const shades = ["#37d6e0", "#f2c930", "#a45ce0", "#55cc55", "#ec4b4b", "#4f78ee", "#f08c32"]
+        const shades = tone ? [0, 0.35, -0.3, 0.55, -0.15, 0.2, -0.45].map(share => sceneShade(tone, share)) : ["#37d6e0", "#f2c930", "#a45ce0", "#55cc55", "#ec4b4b", "#4f78ee", "#f08c32"]
         const block = (x, row, shade) => {
             ctx.fillStyle = shades[shade % 7]
             ctx.fillRect(x * 6, row * 6, 5, 5)

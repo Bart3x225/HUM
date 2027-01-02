@@ -17,8 +17,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent}
 #draw{position:absolute;right:15px;top:14px;width:72px;height:36px}
 #soul{position:absolute;left:66px;top:17px;width:14px;height:12px}
 #draw,#soul{display:none}
-.draws #draw,.soul #soul{display:block}.draws #bars{display:none}
-.soul #text{left:84px;width:142px}.soul #back{border:3px solid var(--ink)}.soul #bars i{background:var(--ink)}
+.draws #draw,.heart #soul{display:block}.draws #bars{display:none}
+.heart #text{left:84px;width:142px}.soul #back{border:3px solid var(--ink)}.soul #bars i{background:var(--ink)}
 .scene #bars i{border-radius:0}
 .terminal #back{background-image:repeating-linear-gradient(#0003 0 1px,transparent 1px 3px)}
 .terminal .last:after{content:"\2588";animation:blink 1.06s steps(1) infinite}
@@ -34,7 +34,7 @@ let memory = {}, heights = [], due = 0, typing = 0, script = ""
 let look = {}, level = 0, recent = .02, loud = 0, phase = 0, last = 0, zoom = 1, pulse = 0, leave = 0
 // The page fills whatever size the source has, so it stays sharp when enlarged.
 const fit = () => { zoom = Math.min(innerWidth / 360, innerHeight / 104); place() }
-const place = () => card.style.transform = `translate(${20 * (zoom - 1)}px,${20 * (zoom - 1)}px) scale(${zoom * (1 + (look.motion ? .03 * pulse * (sceneLooks[look.scene]?.kick || 1) : 0))})`
+const place = () => card.style.transform = `translate(${20 * (zoom - 1)}px,${20 * (zoom - 1)}px) scale(${zoom * (1 + (look.motion ? .03 * pulse * (look.kick ?? 1) : 0))})`
 addEventListener("resize", fit); fit()
 // Typed out for the looks that do so, all at once for the others.
 const show = count => {
@@ -47,7 +47,7 @@ const write = next => {
     script = next
     clearInterval(typing)
     const end = look.title.length + look.artist.length
-    if (!look.motion || !sceneLooks[look.scene]?.typed) return show(end)
+    if (!look.motion || !look.typed) return show(end)
     let count = 0
     show(0)
     typing = setInterval(() => { show(++count); if (count >= end) clearInterval(typing) }, 38)
@@ -63,10 +63,10 @@ source.addEventListener("look", e => {
     card.style.fontFamily = JSON.stringify(look.font || "sans-serif") + ",system-ui,sans-serif"
     const scene = look.scene || "", soul = scene.startsWith("soul")
     card.classList.toggle("scene", !!scene); card.classList.toggle("soul", soul)
-    card.classList.toggle("terminal", scene.startsWith("terminal"))
-    card.classList.toggle("draws", look.motion && sceneDraws(scene))
+    card.classList.toggle("terminal", look.effect && scene.startsWith("terminal"))
+    card.classList.toggle("heart", soul && look.effect)
+    card.classList.toggle("draws", look.motion && look.effect && sceneDraws(scene))
     if (soul) {
-        set("--base", look.base)
         const c = $("soul").getContext("2d")
         c.clearRect(0, 0, 42, 36); sceneHeart(c, look.accent, 6)
     }
@@ -93,12 +93,12 @@ requestAnimationFrame(function draw(now) {
     requestAnimationFrame(draw)
     const dt = Math.min(.1, (now - last) / 1000); last = now
     due += dt
-    if (due >= 1 / 30 && look.playing && look.motion && sceneDraws(look.scene)) {
+    if (due >= 1 / 30 && look.playing && look.motion && look.effect && sceneDraws(look.scene)) {
         due %= 1 / 30
         sceneStep(look.scene, memory, heights)
         const d = $("draw").getContext("2d")
         d.setTransform(3, 0, 0, 3, 0, 0); d.clearRect(0, 0, 72, 36)
-        scenePaint(look.scene, memory, d)
+        scenePaint(look.scene, memory, d, look.tone)
     }
     if (!look.speech || !look.playing) return
     recent = Math.max(.006, level, recent * Math.exp(-dt / 3))

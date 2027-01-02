@@ -17,7 +17,7 @@ Item {
     readonly property int duration: hud.motion ? 240 : 0
     // A terminal types its lines. Its letters are all equally wide, so a share of the
     // width is a number of letters.
-    readonly property bool typing: hud.terminal && hud.typing
+    readonly property bool typing: !!hud.mono && hud.typing
     property int typed: 0
     onActiveTextChanged: typed = 0
     Timer {

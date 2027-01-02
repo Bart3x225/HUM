@@ -129,8 +129,10 @@ QJsonObject Stream::look() const
         {"cover", art.value("image").toString()}, {"logo", b.data.value("logo").toString()},
         {"base", color("base", "#191622")}, {"ink", color("ink", "#ffffff")}, {"accent", color("accent", "#a78bfa")},
         {"curve", card ? card->property("curve").toDouble() : 23}, {"font", card ? card->property("face").toString() : QString()},
-        {"opacity", cfg.value("opacity", 80).toInt()}, {"gain", cfg.value("sensitivity", 175).toInt()},
-        {"motion", cfg.value("motion", true).toBool()}, {"scene", card ? card->property("scene").toString() : QString()}};
+        {"opacity", card ? card->property("solidity").toInt() : cfg.value("opacity", 80).toInt()}, {"gain", cfg.value("sensitivity", 175).toInt()},
+        {"motion", cfg.value("motion", true).toBool()}, {"scene", card ? card->property("scene").toString() : QString()},
+        {"effect", card && card->property("effect").toBool()}, {"typed", card && card->property("typed").toBool()},
+        {"kick", card ? card->property("kick").toDouble() : 1}, {"tone", card ? card->property("tone").toString() : QString()}};
 }
 
 void Stream::push()

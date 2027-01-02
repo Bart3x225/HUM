@@ -82,7 +82,22 @@ struct Scene {
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
     }
 
-    QQuickItem *item(const QString &name) { return window->findChild<QQuickItem *>(name); }
+    QQuickItem *item(const QString &name)
+    {
+        if (auto *found = window->findChild<QQuickItem *>(name))
+            return found;
+        // Items of a Repeater belong to no object above them, only to an item.
+        std::function<QQuickItem *(QQuickItem *)> walk = [&](QQuickItem *at) -> QQuickItem * {
+            for (auto *child : at->childItems()) {
+                if (child->objectName() == name)
+                    return child;
+                if (auto *found = walk(child))
+                    return found;
+            }
+            return nullptr;
+        };
+        return walk(window->contentItem());
+    }
 
     void click(QString name)
     {
@@ -594,6 +609,103 @@ private slots:
         ui.capture("scene-settings");
         ui.click("apply");
         QCOMPARE(ui.prefs.cfg["style"].toString(), "fire");
+    }
+
+    void stylesOfSongsCanBeChanged()
+    {
+        QVariantMap saved;
+        QString code;
+        {
+            Scene ui("Settings");
+            QVERIFY(ui.window && QTest::qWaitForWindowExposed(ui.window));
+            ui.language("pl");
+            ui.window->resize(1582, 1700);
+            ui.prefs.discover("fire");
+            ui.prefs.discover("soul");
+            QTest::qWait(60);
+            auto looks = [&] { return ui.window->property("draft").toMap()["looks"].toMap(); };
+            auto *box = ui.item("styleBox");
+            QVERIFY(!ui.item("lookAccent"));
+            box->setProperty("currentIndex", 8);
+            QTest::qWait(60);
+            QVERIFY(looks().isEmpty()); // Looking is not changing.
+            QCOMPARE(ui.item("lookAccent")->property("text").toString(), "#ff5a24");
+            QVERIFY(!ui.item("lookFont")->isVisible());
+            ui.item("lookAccent")->setProperty("text", "#33FF66");
+            ui.item("lookCurve")->setProperty("value", 20);
+            QTest::qWait(60);
+            ui.click("lookTyped");
+            QCOMPARE(looks()["fire"].toMap(), QVariantMap({{"accent", "#33ff66"}, {"curve", 20}, {"typed", true}}));
+            auto *card = ui.item("preview");
+            QCOMPARE(card->property("accent").value<QColor>(), QColor("#33ff66"));
+            QCOMPARE(card->property("tone").toString(), "#33ff66");
+            QCOMPARE(card->property("curve").toInt(), 20);
+            ui.capture("look-editor");
+            // Another style has changes of its own, and these stay.
+            box->setProperty("currentIndex", 9);
+            QTest::qWait(60);
+            QCOMPARE(ui.item("lookAccent")->property("text").toString(), "#ff2020");
+            QVERIFY(ui.item("lookFont")->isVisible());
+            ui.click("lookEffect");
+            ui.click("lookFont");
+            QCOMPARE(looks()["soul"].toMap(), QVariantMap({{"effect", false}, {"font", false}}));
+            QTRY_VERIFY(!ui.item("soul"));
+            ui.click("lookEffect"); // Back to the original leaves nothing behind.
+            QCOMPARE(looks()["soul"].toMap(), QVariantMap({{"font", false}}));
+            ui.click("lookReset");
+            QVERIFY(!looks().contains("soul") && looks().contains("fire"));
+            // A half-typed color is not saved.
+            ui.item("lookInk")->setProperty("text", "#12");
+            ui.click("apply");
+            QVERIFY(ui.prefs.cfg["looks"].toMap().isEmpty());
+            ui.click("lookReset");
+            box->setProperty("currentIndex", 8);
+            QTest::qWait(60);
+            QCOMPARE(ui.item("lookCurve")->property("value").toInt(), 20);
+            code = ui.prefs.shareLook(ui.window->property("draft").toMap());
+            box->setProperty("currentIndex", 2); // The change is kept without choosing the style.
+            ui.click("apply");
+            QCOMPARE(ui.prefs.cfg["style"].toString(), "rounded");
+            saved = ui.prefs.cfg;
+            QCOMPARE(saved["looks"].toMap().size(), 1);
+            // A friend's version replaces yours only for that style.
+            box->setProperty("currentIndex", 8);
+            QTest::qWait(60);
+            ui.click("lookReset");
+            QVERIFY(looks().isEmpty());
+            ui.item("themeCode")->setProperty("text", code);
+            ui.click("themeUse");
+            QCOMPARE(looks()["fire"].toMap()["accent"].toString(), "#33ff66");
+            QCOMPARE(ui.item("lookAccent")->property("text").toString(), "#33ff66");
+        }
+        Scene ui;
+        QVERIFY(ui.window);
+        ui.populate();
+        QVERIFY(ui.prefs.save(saved));
+        ui.backend.command("toggle");
+        ui.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        auto media = ui.backend.data["media"].toMap();
+        media["title"] = "BFG Division";
+        media["artist"] = "Mick Gordon";
+        media["playing"] = true;
+        ui.backend.put("media", media);
+        auto *card = ui.item("card");
+        QCOMPARE(card->property("accent").value<QColor>(), QColor("#33ff66"));
+        QCOMPARE(card->property("curve").toInt(), 20);
+        QVERIFY(ui.item("track")->parentItem()->property("busy").toBool());
+        QTest::qWait(1500);
+        ui.capture("look-own-song");
+        // Colors from the cover work here too.
+        saved["looks"] = QVariantMap {{"fire", QVariantMap {{"cover", true}, {"effect", false}}}};
+        QVERIFY(ui.prefs.save(saved));
+        QVERIFY(card->property("cover").toBool());
+        QTRY_VERIFY(!ui.item("drawing"));
+        for (const auto &bad : {QVariantMap {{"fire", QVariantMap {{"accent", "green"}}}}, QVariantMap {{"fire", QVariantMap {{"curve", 99}}}},
+                                QVariantMap {{"water", QVariantMap {}}}, QVariantMap {{"fire", QVariantMap {{"script", "x"}}}}}) {
+            saved["looks"] = bad;
+            QVERIFY(!ui.prefs.save(saved));
+        }
     }
 
     void matchingLettersSlide()

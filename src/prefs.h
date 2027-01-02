@@ -69,7 +69,7 @@ public:
         { "motion", true }, { "hover", true }, { "https", true }, { "glow", true },
         { "glowStyle", "soft" }, { "glowStrength", 100 }, { "glowSize", 14 }, { "glowReact", 100 },
         { "sparks", false }, { "dust", false }, { "ripple", false }, { "particleAmount", 100 },
-        { "follow", false }, { "language", "auto" }, { "updates", true }, { "stream", false }, { "gameSafe", true }, { "surprises", true } };
+        { "follow", false }, { "language", "auto" }, { "updates", true }, { "stream", false }, { "gameSafe", true }, { "surprises", true }, { "looks", QVariantMap { } } };
     QVariantMap cfg = defaults;
     QVariantMap values() const { return cfg; }
     // Styles that appear in the settings only after their song has played once. They are
@@ -188,9 +188,35 @@ public:
         }
         emit occupiedChanged();
     }
+    // What the user changed in the looks of songs: {"fire": {"accent": "#33ff66"}}.
+    static bool validLooks(const QVariant &value)
+    {
+        if (value.typeId() != QMetaType::QVariantMap)
+            return false;
+        static const QRegularExpression color("^#[0-9a-fA-F]{6}\\z");
+        const auto looks = value.toMap();
+        for (auto look = looks.cbegin(); look != looks.cend(); ++look) {
+            if (!secrets().contains(look.key()) || look->typeId() != QMetaType::QVariantMap)
+                return false;
+            const auto own = look->toMap();
+            for (auto i = own.cbegin(); i != own.cend(); ++i) {
+                const auto &key = i.key();
+                const auto number = QJsonValue::fromVariant(*i);
+                auto within = [&](int low, int high) {
+                    return number.isDouble() && number.toDouble() == number.toInt() && number.toInt() >= low && number.toInt() <= high;
+                };
+                const bool fine = QStringList { "base", "ink", "accent" }.contains(key) ? color.match(i->toString()).hasMatch()
+                    : QStringList { "cover", "font", "effect", "typed" }.contains(key) ? i->typeId() == QMetaType::Bool
+                    : key == "curve" ? within(0, 32) : key == "opacity" ? within(70, 100) : key == "kick" && within(0, 300);
+                if (!fine)
+                    return false;
+            }
+        }
+        return true;
+    }
     bool valid(const QVariantMap& c) const
     {
-        if (c.keys() != defaults.keys())
+        if (c.keys() != defaults.keys() || !validLooks(c["looks"]))
             return false;
         auto expand = c["expandKey"].toString(), toggle = c["toggleKey"].toString();
         if (expand.isEmpty() || toggle.isEmpty() || expand == toggle || chord(expand) != expand || chord(toggle) != toggle)
@@ -252,6 +278,9 @@ public:
         for (const auto &key : lookKeys())
             if (key == "fontFamily" || c[key] != defaults[key]) // The default font differs between computers.
                 look[key] = QJsonValue::fromVariant(c[key]);
+        // A style from a song takes along what was changed in it.
+        if (const auto own = c["looks"].toMap().value(c["style"].toString()).toMap(); !own.isEmpty())
+            look["own"] = QJsonObject::fromVariantMap(own);
         return themeMark + QString::fromLatin1(QJsonDocument(look).toJson(QJsonDocument::Compact)
             .toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
     }
@@ -269,6 +298,14 @@ public:
         for (const auto &key : lookKeys())
             if (key != "fontFamily")
                 c[key] = look.contains(key) ? look[key].toVariant() : defaults[key];
+        if (const auto style = c["style"].toString(); secrets().contains(style)) {
+            auto looks = c["looks"].toMap();
+            if (look.contains("own"))
+                looks[style] = look["own"].toVariant();
+            else
+                looks.remove(style);
+            c["looks"] = looks;
+        }
         // A font or system colors this computer does not have would only look broken.
         if (const auto font = look["fontFamily"].toString(); installed.contains(font))
             c["fontFamily"] = font;
@@ -307,7 +344,7 @@ public:
         for (auto key : {"sensitivity", "expandKey", "toggleKey", "pulseBands", "pulseSensitivity", "pulsePeak",
                          "autoHide", "idleMinutes", "fontFamily", "scale", "lyrics",
                          "glowStyle", "glowStrength", "glowSize", "glowReact", "sparks", "dust", "ripple",
-                         "particleAmount", "follow", "language", "updates", "stream", "gameSafe", "surprises"})
+                         "particleAmount", "follow", "language", "updates", "stream", "gameSafe", "surprises", "looks"})
             if (!data.contains(key)) data.insert(key, defaults.value(key));
         // Older settings may already use the new shortcut for something else.
         if (!data.contains("likeKey")) {

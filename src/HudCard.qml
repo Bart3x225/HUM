@@ -26,16 +26,18 @@ Item {
     // Some other songs bring a whole look, and unlock it as a style.
     readonly property string found: cfg.surprises === false ? "" : Scenes.sceneFor(media)
     readonly property string scene: found || (Scenes.sceneLooks[cfg.style] ? cfg.style : "") // Or chosen as a style.
-    readonly property var look: Scenes.sceneLooks[scene] || null
+    readonly property var look: scene ? Object.assign({}, Scenes.sceneLooks[scene], cfg.looks?.[scene]) : null
+    readonly property bool effect: !!look && look.effect !== false
+    readonly property bool typed: !!look?.typed
     readonly property bool soul: scene.startsWith("soul")
     readonly property bool terminal: scene.startsWith("terminal")
-    readonly property bool typing: motion && !!look?.typed && !talking
-    readonly property bool drawn: motion && Scenes.sceneDraws(scene) // Instead of the bars.
-    readonly property real kick: look?.kick ?? 1 // How much harder the card beats.
-    readonly property int indent: soul ? 18 : 0 // Room for the heart before the title.
-    readonly property string mono: terminal ? ["JetBrains Mono", "JetBrainsMono Nerd Font", "Cascadia Mono", "Consolas", "DejaVu Sans Mono",
+    readonly property bool typing: motion && typed && !talking
+    readonly property bool drawn: motion && effect && Scenes.sceneDraws(scene) // Instead of the bars.
+    readonly property real kick: (look?.kick ?? 100) / 100 // How much harder the card beats.
+    readonly property int indent: soul && effect ? 18 : 0 // Room for the heart before the title.
+    readonly property string mono: terminal && look?.font !== false ? ["JetBrains Mono", "JetBrainsMono Nerd Font", "Cascadia Mono", "Consolas", "DejaVu Sans Mono",
         "Liberation Mono", "Noto Sans Mono"].find(name => Qt.fontFamilies().includes(name)) || "monospace" : ""
-    readonly property string face: minecraft || look?.face === "pixel" ? "Minecraft HUM" : mono || cfg.fontFamily || "Noto Sans"
+    readonly property string face: minecraft || (look?.face === "pixel" && look?.font !== false) ? "Minecraft HUM" : mono || cfg.fontFamily || "Noto Sans"
     // The DJ on Spotify is talking: no cover and no title, just the logo and a voice.
     readonly property bool talking: !!media.speech && !!media.playing && !hint && !errorText
     // Whether there is sound to draw. Short gaps, as between two songs, do not count.
@@ -50,7 +52,8 @@ Item {
         interval: card.media.playing ? 2500 : 450
         onTriggered: card.sounding = false
     }
-    readonly property var colors: ({
+    readonly property bool painted: !!look && !(look.cover && art.tint) // In the colors of the look.
+    readonly property var colors: look ? null : ({
         dusk:   ["#241e3d", "#faf5ff", "#c2a6ff"],
         lagoon: ["#082a34", "#e4fffc", "#59e5d1"],
         peach:  ["#3d2026", "#fff1e9", "#ffab85"],
@@ -59,8 +62,8 @@ Item {
         mono:   ["#141416", "#f7f7fa", "#c5c6cf"]
     })[cfg.palette] || null
     readonly property bool halo: !look && cfg.style === "halo"
-    readonly property bool manual: cfg.palette === "manual"
-    readonly property bool cover: cfg.palette === "cover" && !!art.tint
+    readonly property bool manual: !look && cfg.palette === "manual"
+    readonly property bool cover: (look ? !!look.cover : cfg.palette === "cover") && !!art.tint
     readonly property bool glass: !look && cfg.style === "glass"
     readonly property real curve: look ? look.curve : cfg.style === "capsule" ? 32 : halo ? 18 : cfg.style === "duo" ? 16
                                 : cfg.style === "sharp" ? 0 : cfg.style === "modern" ? 11
@@ -70,9 +73,12 @@ Item {
     readonly property color tint: art.tint || "black"
     readonly property real chroma: Math.max(tint.r, tint.g, tint.b) - Math.min(tint.r, tint.g, tint.b)
     readonly property bool vivid: chroma > 0.1
-    readonly property color ink: look ? look.ink : colors ? colors[1] : manual ? cfg.fg : cover ? "white" : theme.foreground
-    readonly property color base: look ? look.base : colors ? colors[0] : manual ? cfg.bg : cover ? (vivid ? Qt.hsla(tint.hslHue, 0.32 + 0.45 * chroma, 0.2, 1) : Qt.tint(tint, "#b4000000")) : theme.background
-    readonly property color accent: look ? look.accent : colors ? colors[2] : manual ? cfg.accent : cover ? (vivid ? Qt.hsla(tint.hslHue, 0.55 + 0.4 * chroma, 0.68, 1) : Qt.tint(tint, "#77ffffff")) : theme.accent
+    readonly property color ink: painted ? look.ink : colors ? colors[1] : manual ? cfg.fg : cover ? "white" : theme.foreground
+    readonly property color base: painted ? look.base : colors ? colors[0] : manual ? cfg.bg : cover ? (vivid ? Qt.hsla(tint.hslHue, 0.32 + 0.45 * chroma, 0.2, 1) : Qt.tint(tint, "#b4000000")) : theme.background
+    readonly property color accent: painted ? look.accent : colors ? colors[2] : manual ? cfg.accent : cover ? (vivid ? Qt.hsla(tint.hslHue, 0.55 + 0.4 * chroma, 0.68, 1) : Qt.tint(tint, "#77ffffff")) : theme.accent
+    // Set once the accent is not the look's own, so that the drawings follow it.
+    readonly property string tone: look && !Qt.colorEqual(accent, Scenes.sceneLooks[scene].accent) ? String(accent) : ""
+    readonly property int solidity: look?.opacity ?? cfg.opacity ?? 95
     readonly property bool hasArt: !!art.image && !talking
     LayoutMirroring.enabled: Qt.locale(translator.language).textDirection === Qt.RightToLeft
     LayoutMirroring.childrenInherit: true
@@ -97,8 +103,8 @@ Item {
         objectName: "surface"
         anchors.fill: parent
         radius: card.curve
-        color: card.base
-        opacity: card.soul ? 1 : card.glass ? 0.8 : (card.cfg.opacity || 95) / 100
+        color: card.soul ? Qt.alpha(card.base, card.solidity / 100) : card.base // Its frame stays solid.
+        opacity: card.soul ? 1 : card.glass ? 0.8 : card.solidity / 100
         antialiasing: true
         border.width: card.soul ? 3 : card.halo ? 1.5 : 1
         border.color: card.soul ? card.ink : card.halo ? Qt.alpha(card.accent, 0.85) : Qt.alpha(card.ink, card.glass ? 0.34 : 0.12)
@@ -128,7 +134,7 @@ Item {
     }
 
     Image { // Lines of an old screen.
-        visible: card.terminal
+        visible: card.terminal && card.effect
         anchors.fill: parent
         anchors.margins: 2
         opacity: 0.22
@@ -230,7 +236,7 @@ Item {
     // Beside the bars, or in the middle of the card once they are gone.
     component Label: MorphText {
         motion: card.motion && card.opacity > 0 && !card.typing
-        width: (card.sounding ? 160 : 188) - card.indent - 12 * card.terminal
+        width: (card.sounding ? 160 : 188) - card.indent - 12 * (card.terminal && card.effect)
         typing: card.typing
         script: (card.media.title || "") + "\n" + (card.media.artist || "")
         color: card.ink
@@ -250,7 +256,7 @@ Item {
         Label {
             id: title
             label: "track"
-            width: (card.sounding ? 160 : 188) - card.indent - 12 * card.terminal - 26 * card.hearted
+            width: (card.sounding ? 160 : 188) - card.indent - 12 * (card.terminal && card.effect) - 26 * card.hearted
             text: card.media.title || card.media.desktop || "HUM"
             font { family: card.face; pixelSize: 14; weight: Font.DemiBold }
         }
@@ -266,7 +272,7 @@ Item {
         }
     }
     Loader {
-        active: card.soul
+        active: card.soul && card.effect
         visible: labels.visible
         opacity: labels.opacity
         x: title.x - 18
@@ -289,7 +295,7 @@ Item {
         objectName: "cursor"
         property bool lit: true
         readonly property Item line: title.busy ? title : artist
-        visible: card.terminal && labels.visible && lit
+        visible: card.terminal && card.effect && labels.visible && lit
         opacity: labels.opacity
         x: line.x + (line as MorphText).typedWidth + 2
         y: labels.y + line.y + 2
@@ -297,7 +303,7 @@ Item {
         color: card.ink
         Timer {
             interval: 530; repeat: true
-            running: card.terminal && card.live
+            running: card.terminal && card.effect && card.live
             onTriggered: cursor.lit = !cursor.lit
             onRunningChanged: cursor.lit = true
         }
@@ -415,7 +421,7 @@ Item {
             onPaint: {
                 const ctx = getContext("2d")
                 ctx.reset()
-                Scenes.scenePaint(scene, memory, ctx)
+                Scenes.scenePaint(scene, memory, ctx, card.tone)
             }
         }
     }

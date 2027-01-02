@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import "scenes.js" as Scenes
 
 ApplicationWindow {
     id: win
@@ -33,14 +34,38 @@ ApplicationWindow {
         }
     }
     readonly property bool secret: styleBox.currentIndex > 7 // It brings its own colors and font.
+    // Changes to such styles. They also apply when a song brings the look along.
+    property var looks: ({})
+    property var editing: [] // The values the editor starts with; empty for ordinary styles.
+    readonly property string chosen: secret ? styles[styleBox.currentIndex] || "" : ""
+    onChosenChanged: edit()
+    function original(): var {
+        return Object.assign({cover: false, font: true, effect: true, typed: false, kick: 100, opacity: Math.round(opacityBox.value)},
+                             Scenes.sceneLooks[chosen])
+    }
+    function edit() {
+        editing = chosen ? [Object.assign(original(), looks[chosen])] : []
+    }
+    function tweak(key: string, value: var) {
+        if (!chosen) return
+        const plain = original(), own = Object.assign({}, looks[chosen])
+        if ((own[key] ?? plain[key]) === value) return
+        if (value === plain[key]) delete own[key]
+        else own[key] = value
+        const next = Object.assign({}, looks)
+        if (Object.keys(own).length) next[chosen] = own
+        else delete next[chosen]
+        looks = next
+    }
     readonly property var palettes: ["cover"].concat(system ? ["omarchy"] : [], ["dusk", "lagoon", "peach", "matcha", "paper", "mono", "manual"])
     readonly property bool windows: Qt.platform.os === "windows"
     readonly property bool tidal: windows || !!backend.s.tidal // Only Windows has the official app.
     readonly property bool system: windows || prefs.omarchy // Has colors of its own to follow.
     readonly property var glowStyles: ["soft", "neon", "rainbow", "breathe"]
     readonly property var languages: ["auto", "en", "pl", "da"]
-    readonly property bool manual: palettes[paletteBox.currentIndex] === "manual"
-    readonly property bool invalid: manual && !(bg.valid && fg.valid && accent.valid)
+    readonly property bool manual: !secret && palettes[paletteBox.currentIndex] === "manual"
+    readonly property bool invalid: !!wrongColor || (manual && !(bg.valid && fg.valid && accent.valid))
+    property ColorField wrongColor: null // In the editor of a style.
     readonly property bool badKeys: expandKey.bad || toggleKey.bad || likeKey.bad || expandKey.combo === toggleKey.combo
                                     || (!!likeKey.combo && [expandKey.combo, toggleKey.combo].includes(likeKey.combo))
     readonly property bool conflict: expandKey.busy || toggleKey.busy || (likeKey.busy && likeKey.combo !== initial.likeKey)
@@ -48,7 +73,11 @@ ApplicationWindow {
     property bool applied: false
     // Keep an edit in progress intact when the file watcher reports a previous save.
     property var initial: prefs.values
-    Component.onCompleted: initial = prefs.values
+    Component.onCompleted: {
+        initial = prefs.values
+        looks = initial.looks || ({})
+        edit()
+    }
     property int bandMask: initial.pulseBands
     readonly property var frequencies: ["47", "94", "141–188", "234–328", "375–516", "563–844",
                                         "891–1359", "1406–2203", "2250–3516", "3563–5625", "5672–8953", "9000–15000"]
@@ -60,7 +89,7 @@ ApplicationWindow {
         sensitivity: Math.round(gain.value),
         pulseBands: bandMask, pulseSensitivity: Math.round(pulseGain.value), pulsePeak: peakBox.checked,
         expandKey: expandKey.combo, toggleKey: toggleKey.combo, likeKey: likeKey.combo,
-        stream: streamBox.checked, gameSafe: gameBox.checked, surprises: surpriseBox.checked,
+        stream: streamBox.checked, gameSafe: gameBox.checked, surprises: surpriseBox.checked, looks: looks,
         lyrics: lyricsBox.checked, fontFamily: fontBox.displayText || initial.fontFamily,
         scale: Math.round(sizeSlider.value), autoHide: idleBox.checked, idleMinutes: Math.round(minutes.value),
         motion: motion.checked, glow: glow.checked, hover: hoverBox.checked, https: web.checked,
@@ -87,6 +116,7 @@ ApplicationWindow {
 
     // Shows a friend's look in the preview; only Save keeps it.
     function wear(look: var) {
+        looks = look.looks || ({})
         styleBox.currentIndex = styles.indexOf(look.style)
         paletteBox.currentIndex = palettes.indexOf(look.palette)
         bg.text = look.bg; fg.text = look.fg; accent.text = look.accent
@@ -96,10 +126,11 @@ ApplicationWindow {
         glowStrength.value = look.glowStrength; glowSize.value = look.glowSize; glowReact.value = look.glowReact
         sparksBox.checked = look.sparks; dustBox.checked = look.dust; rippleBox.checked = look.ripple
         amount.value = look.particleAmount
+        edit()
     }
     function commit(closeAfter: bool) {
         if (invalid) {
-            const bad = !bg.valid ? bg : !fg.valid ? fg : accent
+            const bad = wrongColor ? wrongColor : !bg.valid ? bg : !fg.valid ? fg : accent
             bad.forceActiveFocus()
             bad.selectAll()
             return
@@ -570,9 +601,104 @@ ApplicationWindow {
                     }
                     Adjust {
                         id: opacityBox
-                        visible: styleBox.currentIndex !== 3
+                        visible: styleBox.currentIndex !== 3 && !win.secret
                         controlName: "opacityBox"; label: qsTr("Opacity"); unit: "%"
                         from: 70; to: 100; value: win.initial.opacity
+                    }
+                    Repeater {
+                        model: win.editing
+                        ColumnLayout {
+                            id: editor
+                            required property var modelData
+                            property bool ready: false // Ignore the values set while it is being built.
+                            Component.onCompleted: ready = true
+                            Component.onDestruction: win.wrongColor = null
+                            function set(key: string, value: var) { if (ready) win.tweak(key, value) }
+                            component LookColor: ColorField {
+                                id: paint
+                                required property string key
+                                text: editor.modelData[key]
+                                onTextChanged: {
+                                    if (valid) editor.set(key, text.toLowerCase())
+                                    if (!editor.ready) return
+                                    if (!valid) win.wrongColor = paint
+                                    else if (win.wrongColor === paint) win.wrongColor = null
+                                }
+                            }
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Toggle {
+                                id: fromCover; objectName: "lookCover"
+                                text: qsTr("Colors from the cover")
+                                checked: editor.modelData.cover
+                                onCheckedChanged: editor.set("cover", checked)
+                            }
+                            GridLayout {
+                                visible: !fromCover.checked
+                                Layout.fillWidth: true
+                                columns: 3
+                                columnSpacing: 8; rowSpacing: 5
+                                uniformCellWidths: true
+                                Caption { text: qsTr("Background") }
+                                Caption { text: qsTr("Text") }
+                                Caption { text: qsTr("Accent") }
+                                LookColor { objectName: "lookBase"; key: "base"; label: qsTr("Background") }
+                                LookColor { objectName: "lookInk"; key: "ink"; label: qsTr("Text") }
+                                LookColor { objectName: "lookAccent"; key: "accent"; label: qsTr("Accent") }
+                            }
+                            Toggle {
+                                objectName: "lookEffect"
+                                text: win.chosen === "fire" ? qsTr("Flames instead of bars")
+                                    : win.chosen === "blocks" ? qsTr("Falling blocks instead of bars")
+                                    : win.chosen.startsWith("soul") ? qsTr("Beating heart") : qsTr("Screen lines and cursor")
+                                checked: editor.modelData.effect
+                                onCheckedChanged: editor.set("effect", checked)
+                            }
+                            Toggle {
+                                objectName: "lookTyped"
+                                text: qsTr("Type the text letter by letter")
+                                checked: editor.modelData.typed
+                                onCheckedChanged: editor.set("typed", checked)
+                            }
+                            Toggle {
+                                objectName: "lookFont"
+                                visible: !!editor.modelData.face
+                                text: qsTr("Font of this style")
+                                checked: editor.modelData.font
+                                onCheckedChanged: editor.set("font", checked)
+                            }
+                            Adjust {
+                                controlName: "lookCurve"; label: qsTr("Radius"); unit: " px"
+                                from: 0; to: 32; value: editor.modelData.curve
+                                onValueChanged: editor.set("curve", Math.round(value))
+                            }
+                            Adjust {
+                                controlName: "lookOpacity"; label: qsTr("Opacity"); unit: "%"
+                                from: 70; to: 100; value: editor.modelData.opacity
+                                onValueChanged: editor.set("opacity", Math.round(value))
+                            }
+                            Adjust {
+                                controlName: "lookKick"; label: qsTr("Bounce"); unit: "%"
+                                from: 0; to: 300; value: editor.modelData.kick
+                                onValueChanged: editor.set("kick", Math.round(value))
+                            }
+                            Caption {
+                                Layout.fillWidth: true
+                                text: qsTr("Your changes also apply when a song brings this look.")
+                            }
+                            ActionButton {
+                                objectName: "lookReset"
+                                text: qsTr("Restore the original")
+                                enabled: !!win.looks[win.chosen] || !!win.wrongColor
+                                opacity: enabled ? 1 : 0.5
+                                onClicked: {
+                                    const next = Object.assign({}, win.looks)
+                                    delete next[win.chosen]
+                                    win.looks = next
+                                    win.edit()
+                                }
+                            }
+                        }
                     }
                     Caption { id: fontLabel; text: qsTr("Player font") }
                     Choice {
