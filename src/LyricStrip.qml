@@ -15,6 +15,16 @@ Item {
     readonly property string activeText: shown.current || ""
     readonly property int step: 19
     readonly property int duration: hud.motion ? 240 : 0
+    // A terminal types its lines. Its letters are all equally wide, so a share of the
+    // width is a number of letters.
+    readonly property bool typing: hud.terminal && hud.typing
+    property int typed: 0
+    onActiveTextChanged: typed = 0
+    Timer {
+        interval: 40; repeat: true
+        running: strip.typing && strip.visible && strip.typed < strip.activeText.length
+        onTriggered: ++strip.typed
+    }
     objectName: "lyricsStrip"
     visible: !!hud.cfg.lyrics && cursor >= 0 && reveal > 0
     opacity: reveal
@@ -29,6 +39,7 @@ Item {
     Repeater {
         model: strip.visible ? 5 : 0
         Text {
+            id: row
             required property int index
             readonly property int distance: ((index - strip.cursor % 5 + 7) % 5) - 2
             readonly property bool current: distance === 0
@@ -47,7 +58,26 @@ Item {
             font { family: strip.hud.face; pixelSize: 13; weight: Font.Medium }
             fontSizeMode: Text.HorizontalFit
             minimumPixelSize: 10
-            color: strip.hud.ink
+            readonly property bool busy: current && strip.typing && strip.typed < text.length
+            color: busy ? "transparent" : strip.hud.ink
+            Item {
+                visible: row.busy
+                x: (row.width - row.contentWidth) / 2
+                width: row.contentWidth * strip.typed / Math.max(1, row.text.length)
+                height: row.height
+                clip: true
+                Text {
+                    x: -parent.x
+                    width: row.width; height: row.height
+                    text: row.text; font: row.font; color: strip.hud.ink
+                    horizontalAlignment: row.horizontalAlignment; verticalAlignment: row.verticalAlignment
+                    textFormat: Text.PlainText
+                    maximumLineCount: 1
+                    elide: Text.ElideRight
+                    fontSizeMode: row.fontSizeMode; minimumPixelSize: row.minimumPixelSize
+                    Accessible.ignored: true
+                }
+            }
             opacity: current ? 1 : (strip.expanded && Math.abs(distance) === 1 ? 0.43 : 0)
             scale: current ? 1 : 0.92
             Behavior on opacity { NumberAnimation { duration: strip.duration } }

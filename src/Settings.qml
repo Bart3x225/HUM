@@ -21,7 +21,18 @@ ApplicationWindow {
     readonly property color secondary: Qt.alpha(ink, 0.72)
     readonly property color rule: Qt.alpha(ink, 0.12)
     readonly property color field: Qt.alpha(ink, 0.066)
-    readonly property var styles: ["sharp", "modern", "rounded", "glass", "capsule", "halo", "duo", "custom"]
+    readonly property var styles: ["sharp", "modern", "rounded", "glass", "capsule", "halo", "duo", "custom"].concat(found)
+    // Read once: a style unlocked while this window is open must not change the choice.
+    property var found: prefs.found()
+    Connections {
+        target: prefs
+        function onUnlockedChanged() {
+            const chosen = styleBox.currentIndex
+            win.found = prefs.found()
+            styleBox.currentIndex = chosen
+        }
+    }
+    readonly property bool secret: styleBox.currentIndex > 7 // It brings its own colors and font.
     readonly property var palettes: ["cover"].concat(system ? ["omarchy"] : [], ["dusk", "lagoon", "peach", "matcha", "paper", "mono", "manual"])
     readonly property bool windows: Qt.platform.os === "windows"
     readonly property bool tidal: windows || !!backend.s.tidal // Only Windows has the official app.
@@ -49,7 +60,7 @@ ApplicationWindow {
         sensitivity: Math.round(gain.value),
         pulseBands: bandMask, pulseSensitivity: Math.round(pulseGain.value), pulsePeak: peakBox.checked,
         expandKey: expandKey.combo, toggleKey: toggleKey.combo, likeKey: likeKey.combo,
-        stream: streamBox.checked, gameSafe: gameBox.checked,
+        stream: streamBox.checked, gameSafe: gameBox.checked, surprises: surpriseBox.checked,
         lyrics: lyricsBox.checked, fontFamily: fontBox.displayText || initial.fontFamily,
         scale: Math.round(sizeSlider.value), autoHide: idleBox.checked, idleMinutes: Math.round(minutes.value),
         motion: motion.checked, glow: glow.checked, hover: hoverBox.checked, https: web.checked,
@@ -521,12 +532,17 @@ ApplicationWindow {
                             objectName: "styleBox"
                             Accessible.name: shapeLabel.text
                             labels: [qsTr("Sharp"), qsTr("Modern"), qsTr("Rounded"), qsTr("Liquid Glass"),
-                                     qsTr("Capsule"), "Halo", "Duo", qsTr("Custom")]
+                                     qsTr("Capsule"), "Halo", "Duo", qsTr("Custom")].concat(win.found.map(name => ({
+                                         soul: qsTr("Soul"), "soul-blue": qsTr("Blue Soul"), fire: qsTr("Fire"),
+                                         terminal: qsTr("Terminal"), "terminal-blue": qsTr("Blue Terminal"), blocks: qsTr("Blocks")
+                                     })[name]))
                             currentIndex: win.styles.indexOf(win.initial.style)
                         }
                         Choice {
                             id: paletteBox
                             objectName: "paletteBox"
+                            enabled: !win.secret
+                            opacity: enabled ? 1 : 0.5
                             Accessible.name: colorLabel.text
                             labels: [qsTr("Cover")].concat(win.system ? [win.windows ? "Windows" : "Omarchy"] : [],
                                                            ["Dusk", "Lagoon", "Peach", "Matcha", "Paper", "Mono", qsTr("Manual")])
@@ -571,6 +587,12 @@ ApplicationWindow {
                         detail: qsTr("Pulse to the beat and animate transitions.")
                         checked: win.initial.motion
                     }
+                    Toggle {
+                        id: surpriseBox; objectName: "surprises"
+                        text: qsTr("Surprises")
+                        detail: qsTr("Some songs change how the card looks and unlock a style. Found: %1 of %2.").arg(win.found.length).arg(prefs.hidden)
+                        checked: win.initial.surprises
+                    }
                     Caption { text: qsTr("Share your look"); Layout.topMargin: 4 }
                     PlainField {
                         id: themeField; objectName: "themeCode"
@@ -602,8 +624,9 @@ ApplicationWindow {
                             onClicked: {
                                 const look = prefs.readLook(themeField.text, win.draft)
                                 const ok = look.style !== undefined
-                                if (ok) win.wear(look)
-                                themeField.message = ok ? qsTr("This is how it looks. Save to keep it.") : qsTr("This code is damaged or incomplete.")
+                                const locked = ok && !win.styles.includes(look.style)
+                                if (ok && !locked) win.wear(look)
+                                themeField.message = locked ? qsTr("This style has to be discovered first.") : ok ? qsTr("This is how it looks. Save to keep it.") : qsTr("This code is damaged or incomplete.")
                             }
                         }
                     }

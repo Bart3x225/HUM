@@ -13,6 +13,7 @@ class Prefs : public QObject {
     Q_PROPERTY(bool autostart READ autostart NOTIFY updated)
     Q_PROPERTY(QStringList occupied READ occupied NOTIFY occupiedChanged)
     Q_PROPERTY(QVariantMap values READ values NOTIFY updated)
+    Q_PROPERTY(int hidden READ hidden CONSTANT)
 public:
     static QStringList availableFonts()
     {
@@ -68,9 +69,55 @@ public:
         { "motion", true }, { "hover", true }, { "https", true }, { "glow", true },
         { "glowStyle", "soft" }, { "glowStrength", 100 }, { "glowSize", 14 }, { "glowReact", 100 },
         { "sparks", false }, { "dust", false }, { "ripple", false }, { "particleAmount", 100 },
-        { "follow", false }, { "language", "auto" }, { "updates", true }, { "stream", false }, { "gameSafe", true } };
+        { "follow", false }, { "language", "auto" }, { "updates", true }, { "stream", false }, { "gameSafe", true }, { "surprises", true } };
     QVariantMap cfg = defaults;
     QVariantMap values() const { return cfg; }
+    // Styles that appear in the settings only after their song has played once. They are
+    // kept beside the settings, so they survive an update or a new installation.
+    static QStringList secrets() { return { "soul", "soul-blue", "fire", "terminal", "terminal-blue", "blocks" }; }
+    int hidden() const { return int(secrets().size()); }
+    QStringList known;
+    QString knownFile() const { return QFileInfo(path).absolutePath() + "/unlocked.json"; }
+    Q_INVOKABLE QStringList found() const { return unlocked(); }
+    QStringList unlocked() const
+    {
+        auto list = known;
+        const auto style = cfg.value("style").toString();
+        if (secrets().contains(style) && !list.contains(style))
+            list << style; // In use already.
+        return list;
+    }
+    void readUnlocked()
+    {
+        QFile f(knownFile());
+        if (!f.open(QIODevice::ReadOnly) || f.size() > 4096)
+            return;
+        auto list = known;
+        for (const auto value : QJsonDocument::fromJson(f.readAll()).array())
+            if (const auto name = value.toString(); secrets().contains(name) && !list.contains(name))
+                list << name;
+        if (list == known)
+            return;
+        known = list;
+        emit unlockedChanged();
+    }
+    void discover(const QString &style)
+    {
+        readUnlocked();
+        if (!secrets().contains(style) || known.contains(style))
+            return;
+        known << style;
+        QSaveFile f(knownFile());
+        if (!f.open(QIODevice::WriteOnly) || f.write(QJsonDocument(QJsonArray::fromStringList(known)).toJson()) < 0 || !f.commit())
+            qWarning("HUM: could not save the unlocked style");
+        emit unlockedChanged();
+        // The card has just asked for this while updating itself, so let it finish.
+        QTimer::singleShot(0, this, [this] { b.put("notice", "unlocked"); });
+        QTimer::singleShot(4500, this, [this] {
+            if (b.data.value("notice") == "unlocked")
+                b.put("notice", QString());
+        });
+    }
     Prefs(Backend& owner, QString file, QString loginFile = {})
         : b(owner)
         , path(file)
@@ -80,6 +127,9 @@ public:
         QDir().mkpath(dir);
         watch.addPath(dir);
         connect(&watch, &QFileSystemWatcher::directoryChanged, this, &Prefs::load);
+        connect(&watch, &QFileSystemWatcher::directoryChanged, this, &Prefs::readUnlocked);
+        connect(&b, &Backend::discovered, this, &Prefs::discover);
+        readUnlocked();
         connect(&watch, &QFileSystemWatcher::fileChanged, this, &Prefs::load);
         // An unreadable existing file may contain an explicit opt-out.
         auto fallback = defaults;
@@ -149,13 +199,13 @@ public:
         const auto like = c["likeKey"].toString();
         if (!like.isEmpty() && (chord(like) != like || like == expand || like == toggle))
             return false;
-        if (!QStringList { "sharp", "modern", "rounded", "glass", "capsule", "halo", "duo", "custom" }.contains(c["style"].toString()) || !QStringList { "cover", "omarchy", "dusk", "lagoon", "peach", "matcha", "paper", "mono", "manual" }.contains(c["palette"].toString()))
+        if ((!QStringList { "sharp", "modern", "rounded", "glass", "capsule", "halo", "duo", "custom" }.contains(c["style"].toString()) && !secrets().contains(c["style"].toString())) || !QStringList { "cover", "omarchy", "dusk", "lagoon", "peach", "matcha", "paper", "mono", "manual" }.contains(c["palette"].toString()))
             return false;
         for (auto k : { "bg", "fg", "accent" })
             if (!QRegularExpression("^#[0-9a-fA-F]{6}\\z").match(c[k].toString()).hasMatch())
                 return false;
         for (auto k : { "motion", "hover", "https", "glow", "autoHide", "lyrics",
-                       "sparks", "dust", "ripple", "follow", "updates", "pulsePeak", "stream", "gameSafe" })
+                       "sparks", "dust", "ripple", "follow", "updates", "pulsePeak", "stream", "gameSafe", "surprises" })
             if (c[k].typeId() != QMetaType::Bool)
                 return false;
         const int minutes = QJsonValue::fromVariant(c["idleMinutes"]).toInt();
@@ -257,7 +307,7 @@ public:
         for (auto key : {"sensitivity", "expandKey", "toggleKey", "pulseBands", "pulseSensitivity", "pulsePeak",
                          "autoHide", "idleMinutes", "fontFamily", "scale", "lyrics",
                          "glowStyle", "glowStrength", "glowSize", "glowReact", "sparks", "dust", "ripple",
-                         "particleAmount", "follow", "language", "updates", "stream", "gameSafe"})
+                         "particleAmount", "follow", "language", "updates", "stream", "gameSafe", "surprises"})
             if (!data.contains(key)) data.insert(key, defaults.value(key));
         // Older settings may already use the new shortcut for something else.
         if (!data.contains("likeKey")) {
@@ -300,5 +350,6 @@ public:
 signals:
     void updated();
     void occupiedChanged();
+    void unlockedChanged();
     void shortcutsSaved();
 };

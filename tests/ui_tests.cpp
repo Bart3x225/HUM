@@ -388,6 +388,214 @@ private slots:
         QTRY_COMPARE(face(), "Minecraft HUM");
     }
 
+    void songsBringTheirLook_data()
+    {
+        QTest::addColumn<QString>("title");
+        QTest::addColumn<QString>("artist");
+        QTest::addColumn<QString>("album");
+        QTest::addColumn<QString>("scene");
+        auto row = [](const char *name, QString title, QString artist, QString album, QString scene) {
+            QTest::newRow(name) << title << artist << album << scene;
+        };
+        row("composer", "Hopes and Dreams", "Toby Fox", "", "soul");
+        row("blue", "MEGALOVANIA", "Toby Fox", "UNDERTALE Soundtrack", "soul-blue");
+        row("in a browser", "DELTARUNE: Chapter 2 - A CYBER'S WORLD?", "Some channel", "", "soul");
+        row("metal", "BFG Division", "Mick Gordon", "", "fire");
+        row("later metal", "Unchained Predator", "Finishing Move Inc.", "DOOM: The Dark Ages (Original Soundtrack)", "fire");
+        row("rapper", "Doomsday", "MF DOOM", "Operation: Doomsday", "");
+        row("another rapper", "Ballskin", "DOOM", "Born Like This", "");
+        row("first", "Still Alive", "Ellen McLain, Jonathan Coulton", "", "terminal");
+        row("first in a browser", "Portal - Still Alive", "Some channel", "", "terminal");
+        row("second", "Want You Gone", "Aperture Science Psychoacoustic Laboratories", "", "terminal-blue");
+        row("same title", "Still Alive", "Lisa Miskovsky", "", "");
+        row("same singer", "Code Monkey", "Jonathan Coulton", "", "");
+        row("folk", "Korobeiniki", "Anybody", "", "blocks");
+        row("cyrillic", QStringLiteral("Коробейники"), "Anybody", "", "blocks");
+        row("theme", "Tetris Theme (Type A)", "Anybody", "", "blocks");
+        row("only the word", "Tetris", "Somebody", "", "");
+        row("plain", "Night Crossing", "Low Tide", "Portal", "");
+    }
+
+    void songsBringTheirLook()
+    {
+        QFETCH(QString, title);
+        QFETCH(QString, artist);
+        QFETCH(QString, album);
+        QFETCH(QString, scene);
+        Scene ui;
+        QVERIFY(ui.window);
+        ui.populate();
+        auto *card = ui.item("card");
+        ui.backend.put("media", QVariantMap {{"title", title}, {"artist", artist}, {"album", album}, {"playing", true}});
+        QCOMPARE(card->property("scene").toString(), scene);
+        auto cfg = ui.prefs.cfg;
+        cfg["surprises"] = false;
+        QVERIFY(ui.prefs.save(cfg));
+        QVERIFY(card->property("scene").toString().isEmpty());
+    }
+
+    void looksOfSongs()
+    {
+        Scene ui;
+        QVERIFY(ui.window);
+        ui.populate();
+        auto cfg = ui.prefs.cfg;
+        cfg["style"] = "halo";
+        QVERIFY(ui.prefs.save(cfg));
+        ui.backend.command("toggle");
+        ui.window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+        auto *card = ui.item("card");
+        auto *track = ui.item("track");
+        auto *line = track->parentItem();
+        const auto plain = ui.backend.data["media"].toMap();
+        const auto accent = card->property("accent");
+        auto play = [&](const QString &title, const QString &artist) {
+            auto media = plain;
+            media["title"] = title;
+            media["artist"] = artist;
+            media["playing"] = true;
+            ui.backend.put("media", media);
+        };
+        auto right = [&](QQuickItem *i) { return i->mapRectToItem(card, i->boundingRect()).right(); };
+        auto left = [&](QQuickItem *i) { return i->mapRectToItem(card, i->boundingRect()).left(); };
+
+        play("Hopes and Dreams", "Toby Fox");
+        QVERIFY(line->property("busy").toBool()); // Typed out, yet whole for screen readers.
+        QCOMPARE(track->property("text").toString(), "Hopes and Dreams");
+        QCOMPARE(card->property("curve").toDouble(), 0.);
+        QCOMPARE(card->property("face").toString(), "Minecraft HUM");
+        auto *soul = ui.item("soul");
+        QVERIFY(soul && soul->isVisible());
+        QTest::qWait(250);
+        ui.capture("scene-typing");
+        QTRY_VERIFY(!line->property("busy").toBool() && !ui.item("artist")->parentItem()->property("busy").toBool());
+        QVERIFY(right(soul) <= line->x() && left(soul) >= right(ui.item("artwork")));
+        ui.capture("scene-soul");
+        QCOMPARE(ui.prefs.unlocked(), QStringList {"soul"});
+        QTRY_COMPARE(ui.backend.data["notice"].toString(), "unlocked");
+        ui.backend.put("notice", "");
+        // A hint on the card must not start the typing again.
+        ui.backend.put("audioError", true);
+        ui.backend.put("audioError", false);
+        QVERIFY(!ui.item("artist")->parentItem()->property("busy").toBool());
+        ui.backend.command("expand");
+        ui.backend.put("like", QVariantMap {{"on", true}});
+        play("MEGALOVANIA and a title that is much too long for it", "Toby Fox");
+        QTRY_VERIFY(!line->property("busy").toBool());
+        QTest::qWait(400);
+        QVERIFY(right(ui.item("heart")) <= left(ui.item("spectrum")));
+        ui.capture("scene-soul-open");
+        ui.backend.command("expand");
+
+        const QVariant sound = ui.backend.data["frame"];
+        for (const auto &[title, artist, name] : {std::tuple {"BFG Division", "Mick Gordon", "fire"}, {"Korobeiniki", "Anybody", "blocks"}}) {
+            play(title, artist);
+            auto *drawing = ui.item("drawing");
+            QVERIFY(drawing);
+            const int steps = drawing->property("steps").toInt();
+            QTRY_VERIFY(drawing->property("steps").toInt() > steps + 20);
+            QVERIFY(left(drawing) >= line->x() + line->width());
+            ui.capture(QString("scene-") + name);
+            auto media = ui.backend.data["media"].toMap();
+            media["playing"] = false; // Nothing runs while paused.
+            ui.backend.put("media", media);
+            QTest::qWait(60);
+            const int still = drawing->property("steps").toInt();
+            QTest::qWait(150);
+            QCOMPARE(drawing->property("steps").toInt(), still);
+        }
+
+        play("Still Alive", "Ellen McLain, Jonathan Coulton");
+        QTRY_VERIFY(!ui.item("drawing"));
+        auto *cursor = ui.item("cursor");
+        QTRY_VERIFY(!line->property("busy").toBool() && !ui.item("artist")->parentItem()->property("busy").toBool());
+        QVERIFY(right(cursor) <= left(ui.item("spectrum")));
+        ui.capture("scene-terminal");
+        cfg["lyrics"] = true;
+        QVERIFY(ui.prefs.save(cfg));
+        ui.backend.put("lyrics", QVariantMap {{"index", 1}, {"previous", "Line before"}, {"current", "This line is typed like in the credits"}, {"next", "Line after"}});
+        auto *strip = ui.item("lyricsStrip");
+        QTRY_VERIFY(strip->property("typed").toInt() > 10);
+        ui.capture("scene-terminal-lyrics");
+        QTRY_COMPARE(strip->property("typed").toInt(), 38);
+        play("Want You Gone", "Ellen McLain, Jonathan Coulton");
+        ui.capture("scene-terminal-blue");
+
+        // Everything returns with the next song.
+        ui.backend.put("frame", sound);
+        ui.backend.put("media", plain);
+        QCOMPARE(card->property("accent"), accent);
+        QCOMPARE(card->property("curve").toDouble(), 18.);
+        QTRY_VERIFY(!ui.item("cursor")->isVisible() && !ui.item("soul"));
+        QCOMPARE(line->x(), 66.);
+        // Without motion there are colors, but no typing and no drawing.
+        cfg["motion"] = false;
+        QVERIFY(ui.prefs.save(cfg));
+        play("BFG Division", "Mick Gordon");
+        QTRY_VERIFY(!ui.item("drawing"));
+        play("Hopes and Dreams", "Toby Fox");
+        QVERIFY(!line->property("busy").toBool());
+    }
+
+    void unlockedStyles()
+    {
+        {
+            Scene ui;
+            QVERIFY(ui.window);
+            ui.populate();
+            ui.backend.command("toggle");
+            ui.window->show();
+            QVERIFY(QTest::qWaitForWindowExposed(ui.window));
+            auto media = ui.backend.data["media"].toMap();
+            media["title"] = "Korobeiniki";
+            ui.backend.put("media", media);
+            QVERIFY(ui.prefs.unlocked().isEmpty()); // Paused so far.
+            media["playing"] = true;
+            ui.backend.put("media", media);
+            QCOMPARE(ui.prefs.unlocked(), QStringList {"blocks"});
+            QTRY_COMPARE(ui.item("artist")->property("text").toString(), "New style unlocked");
+            ui.capture("scene-unlocked");
+            // As a style it stays for every song, but another song may bring its own.
+            auto cfg = ui.prefs.cfg;
+            cfg["style"] = "blocks";
+            QVERIFY(ui.prefs.save(cfg));
+            media["title"] = "Night Crossing";
+            ui.backend.put("media", media);
+            QCOMPARE(ui.item("card")->property("scene").toString(), "blocks");
+            media["artist"] = "Mick Gordon";
+            ui.backend.put("media", media);
+            QCOMPARE(ui.item("card")->property("scene").toString(), "fire");
+        }
+        Scene ui("Settings");
+        QVERIFY(ui.window && QTest::qWaitForWindowExposed(ui.window));
+        ui.language("pl");
+        ui.window->resize(1582, 1500);
+        QTest::qWait(60);
+        auto *box = ui.item("styleBox");
+        auto style = [&] { return ui.window->property("draft").toMap()["style"].toString(); };
+        QCOMPARE(box->property("count").toInt(), 8);
+        box->setProperty("currentIndex", 6);
+        auto other = ui.prefs.cfg;
+        other["style"] = "fire";
+        ui.item("themeCode")->setProperty("text", ui.prefs.shareLook(other));
+        ui.click("themeUse"); // A friend's code gives nothing away.
+        QCOMPARE(ui.item("themeMessage")->property("text").toString(), QStringLiteral("Ten styl trzeba najpierw odkryć."));
+        QCOMPARE(style(), "duo");
+        ui.prefs.discover("fire"); // While the settings are open.
+        QCOMPARE(box->property("count").toInt(), 9);
+        QCOMPARE(style(), "duo");
+        ui.click("themeUse");
+        QCOMPARE(style(), "fire");
+        QCOMPARE(box->property("displayText").toString(), QStringLiteral("Ogień"));
+        QVERIFY(!ui.item("paletteBox")->isEnabled());
+        QCOMPARE(ui.item("preview")->property("scene").toString(), "fire");
+        QTest::qWait(200);
+        ui.capture("scene-settings");
+        ui.click("apply");
+        QCOMPARE(ui.prefs.cfg["style"].toString(), "fire");
+    }
+
     void matchingLettersSlide()
     {
         Scene ui;

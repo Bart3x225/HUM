@@ -24,7 +24,7 @@ void reply(QTcpSocket *socket, const QByteArray &status, const QByteArray &type,
     socket->write("HTTP/1.1 " + status + "\r\nContent-Type: " + type + "\r\nContent-Length: " + QByteArray::number(body.size())
         + "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n"
           "Content-Security-Policy: default-src 'none'; img-src data:; font-src 'self'; connect-src 'self'; "
-          "style-src 'unsafe-inline'; script-src 'unsafe-inline'\r\n\r\n" + body);
+          "style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'\r\n\r\n" + body);
     socket->disconnectFromHost();
 }
 }
@@ -107,6 +107,8 @@ void Stream::answer(QTcpSocket *socket, const QByteArray &head)
         return reply(socket, "200 OK", "text/html; charset=utf-8", resource(":/stream.html"));
     if (path == "/minecraft.ttf")
         return reply(socket, "200 OK", "font/ttf", resource(":/MinecraftHUM.ttf"));
+    if (path == "/scenes.js")
+        return reply(socket, "200 OK", "text/javascript; charset=utf-8", resource(":/scenes.js"));
     if (path != "/events")
         return reply(socket, "404 Not Found", "text/plain", "Not found");
     socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\n"
@@ -128,7 +130,7 @@ QJsonObject Stream::look() const
         {"base", color("base", "#191622")}, {"ink", color("ink", "#ffffff")}, {"accent", color("accent", "#a78bfa")},
         {"curve", card ? card->property("curve").toDouble() : 23}, {"font", card ? card->property("face").toString() : QString()},
         {"opacity", cfg.value("opacity", 80).toInt()}, {"gain", cfg.value("sensitivity", 175).toInt()},
-        {"motion", cfg.value("motion", true).toBool()}};
+        {"motion", cfg.value("motion", true).toBool()}, {"scene", card ? card->property("scene").toString() : QString()}};
 }
 
 void Stream::push()

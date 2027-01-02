@@ -10,6 +10,34 @@ Item {
     property alias text: caption.text
     property alias font: caption.font
     property alias color: caption.color
+    // Typed out letter by letter when `script`, the song, changes. `hold` waits for
+    // another line to finish first.
+    property bool typing: false
+    property bool hold: false
+    property string script
+    property int typed: 0
+    readonly property bool busy: typing && typed < text.length
+    readonly property real typedWidth: busy ? Math.min(shownWidth, metrics.advanceWidth(text.slice(0, typed))) : shownWidth
+    onScriptChanged: typed = 0
+    onTypingChanged: typed = 0
+    Timer {
+        interval: 38; repeat: true
+        running: line.busy && !line.hold && line.visible
+        onTriggered: line.typed = line.typed + 1 < line.text.length ? line.typed + 1 : 1000000
+    }
+    Item {
+        visible: line.busy
+        width: line.typedWidth; height: caption.height
+        clip: true
+        Text {
+            width: line.width
+            text: caption.text; font: caption.font; color: caption.color
+            maximumLineCount: 1
+            elide: Text.ElideRight
+            textFormat: Text.PlainText
+            Accessible.ignored: true
+        }
+    }
     implicitHeight: caption.implicitHeight
     clip: settle.running
 
@@ -18,6 +46,7 @@ Item {
         objectName: line.label
         width: line.width
         visible: !settle.running
+        opacity: line.busy ? 0 : 1
         horizontalAlignment: Text.AlignLeft
         maximumLineCount: 1
         elide: Text.ElideRight

@@ -39,6 +39,7 @@ private slots:
             QVERIFY(get(stream.port(), "/?a=1", host).contains("EventSource"));
         for (const QByteArray host : {"evil.example", "hum.bartserver.eu.evil.example", ""})
             QVERIFY(get(stream.port(), "/", host).startsWith("HTTP/1.1 403"));
+        QVERIFY(get(stream.port(), "/scenes.js").contains("function sceneStep"));
         QVERIFY(get(stream.port(), "/../config.json").startsWith("HTTP/1.1 404"));
         QVERIFY(get(stream.port(), "/", "localhost", "POST").startsWith("HTTP/1.1 405"));
         QVERIFY(!get(stream.port(), "/").contains("Access-Control-Allow-Origin"));

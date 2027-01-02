@@ -12,6 +12,8 @@ ApplicationWindow {
 
     readonly property var s: backend.s
     readonly property bool tidal: win.s.service === "tidal"
+    readonly property string found: s.media.playing ? card.found : ""
+    onFoundChanged: if (found) backend.discover(found)
     readonly property bool openPanel: s.mode === "pinned" || s.mode === "hover"
     readonly property real hudScale: Math.min(160, Math.max(75, s.cfg.scale ?? 100)) / 100
     readonly property bool showLyrics: s.cfg.lyrics === true && (s.lyrics?.index ?? -1) >= 0
@@ -64,7 +66,7 @@ ApplicationWindow {
             y: win.room + (1 - reveal) * (win.s.offset || 0) / win.hudScale
             height: win.compactHeight + reveal * (win.expandedHeight - win.compactHeight)
             opacity: win.s.mode === "hidden" || win.s.moving ? 0 : 1
-            scale: (0.965 + 0.035 * opacity) * (1 + (drag.pressed || controls.adjusting ? 0 : 0.048 * pulse))
+            scale: (0.965 + 0.035 * opacity) * (1 + (drag.pressed || controls.adjusting ? 0 : 0.048 * pulse * kick))
             cfg: win.s.cfg
             media: win.s.media
             art: win.s.art
@@ -83,6 +85,7 @@ ApplicationWindow {
                 nothing: win.tidal ? qsTr("Tidal does not know this song") : qsTr("No Spotify song is playing"),
                 connect: win.tidal ? qsTr("Connect Tidal in Settings") : qsTr("Connect Spotify in Settings"),
                 failed: win.tidal ? qsTr("Tidal did not save it") : qsTr("Spotify did not save it"),
+                unlocked: qsTr("New style unlocked"),
                 queued: qsTr("Added to the queue"),
                 added: qsTr("Added to the playlist")
             })[win.s.notice] || ""

@@ -30,6 +30,7 @@ public:
             emit adjusted(control, value);
     }
     Q_INVOKABLE void command(QString command);
+    Q_INVOKABLE void discover(QString style) { emit discovered(style); }
     Q_INVOKABLE void moveBy(int x, int y, bool end) { emit moved(x, y, end); }
 private:
     void syncIdle();
@@ -41,6 +42,7 @@ signals:
     // Someone asked for it. Held means everywhere, as `hum safe` from a game launcher.
     void safeAsked(bool safe, bool held);
     void action(QString name);
+    void discovered(QString style); // A song with a look of its own plays.
     void adjusted(QString control, double value);
     void moved(int x, int y, bool end);
 };

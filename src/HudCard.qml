@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Shapes
+import "scenes.js" as Scenes
 
 // Settings uses this same card with a stationary sample, without input handlers.
 Item {
@@ -21,8 +22,20 @@ Item {
     readonly property bool motion: cfg.motion !== false
     readonly property real pulse: motion ? Math.min(1, Math.max(0, frame.pulse || 0)) : 0
     // The composer of Minecraft's music brings the game's font along.
-    readonly property bool minecraft: /(^|[^a-z0-9])c418($|[^a-z0-9])/i.test(media.artist || "")
-    readonly property string face: minecraft ? "Minecraft HUM" : cfg.fontFamily || "Noto Sans"
+    readonly property bool minecraft: cfg.surprises !== false && /(^|[^a-z0-9])c418($|[^a-z0-9])/i.test(media.artist || "")
+    // Some other songs bring a whole look, and unlock it as a style.
+    readonly property string found: cfg.surprises === false ? "" : Scenes.sceneFor(media)
+    readonly property string scene: found || (Scenes.sceneLooks[cfg.style] ? cfg.style : "") // Or chosen as a style.
+    readonly property var look: Scenes.sceneLooks[scene] || null
+    readonly property bool soul: scene.startsWith("soul")
+    readonly property bool terminal: scene.startsWith("terminal")
+    readonly property bool typing: motion && !!look?.typed && !talking
+    readonly property bool drawn: motion && Scenes.sceneDraws(scene) // Instead of the bars.
+    readonly property real kick: look?.kick ?? 1 // How much harder the card beats.
+    readonly property int indent: soul ? 18 : 0 // Room for the heart before the title.
+    readonly property string mono: terminal ? ["JetBrains Mono", "JetBrainsMono Nerd Font", "Cascadia Mono", "Consolas", "DejaVu Sans Mono",
+        "Liberation Mono", "Noto Sans Mono"].find(name => Qt.fontFamilies().includes(name)) || "monospace" : ""
+    readonly property string face: minecraft || look?.face === "pixel" ? "Minecraft HUM" : mono || cfg.fontFamily || "Noto Sans"
     // The DJ on Spotify is talking: no cover and no title, just the logo and a voice.
     readonly property bool talking: !!media.speech && !!media.playing && !hint && !errorText
     // Whether there is sound to draw. Short gaps, as between two songs, do not count.
@@ -45,11 +58,11 @@ Item {
         paper:  ["#fff5df", "#302936", "#9c4442"],
         mono:   ["#141416", "#f7f7fa", "#c5c6cf"]
     })[cfg.palette] || null
-    readonly property bool halo: cfg.style === "halo"
+    readonly property bool halo: !look && cfg.style === "halo"
     readonly property bool manual: cfg.palette === "manual"
     readonly property bool cover: cfg.palette === "cover" && !!art.tint
-    readonly property bool glass: cfg.style === "glass"
-    readonly property real curve: cfg.style === "capsule" ? 32 : halo ? 18 : cfg.style === "duo" ? 16
+    readonly property bool glass: !look && cfg.style === "glass"
+    readonly property real curve: look ? look.curve : cfg.style === "capsule" ? 32 : halo ? 18 : cfg.style === "duo" ? 16
                                 : cfg.style === "sharp" ? 0 : cfg.style === "modern" ? 11
                                 : cfg.style === "custom" ? cfg.radius : glass ? 30 : 23
     // Keep the cover's hue instead of burying it under black or white. Nearly grey
@@ -57,9 +70,9 @@ Item {
     readonly property color tint: art.tint || "black"
     readonly property real chroma: Math.max(tint.r, tint.g, tint.b) - Math.min(tint.r, tint.g, tint.b)
     readonly property bool vivid: chroma > 0.1
-    readonly property color ink: colors ? colors[1] : manual ? cfg.fg : cover ? "white" : theme.foreground
-    readonly property color base: colors ? colors[0] : manual ? cfg.bg : cover ? (vivid ? Qt.hsla(tint.hslHue, 0.32 + 0.45 * chroma, 0.2, 1) : Qt.tint(tint, "#b4000000")) : theme.background
-    readonly property color accent: colors ? colors[2] : manual ? cfg.accent : cover ? (vivid ? Qt.hsla(tint.hslHue, 0.55 + 0.4 * chroma, 0.68, 1) : Qt.tint(tint, "#77ffffff")) : theme.accent
+    readonly property color ink: look ? look.ink : colors ? colors[1] : manual ? cfg.fg : cover ? "white" : theme.foreground
+    readonly property color base: look ? look.base : colors ? colors[0] : manual ? cfg.bg : cover ? (vivid ? Qt.hsla(tint.hslHue, 0.32 + 0.45 * chroma, 0.2, 1) : Qt.tint(tint, "#b4000000")) : theme.background
+    readonly property color accent: look ? look.accent : colors ? colors[2] : manual ? cfg.accent : cover ? (vivid ? Qt.hsla(tint.hslHue, 0.55 + 0.4 * chroma, 0.68, 1) : Qt.tint(tint, "#77ffffff")) : theme.accent
     readonly property bool hasArt: !!art.image && !talking
     LayoutMirroring.enabled: Qt.locale(translator.language).textDirection === Qt.RightToLeft
     LayoutMirroring.childrenInherit: true
@@ -85,14 +98,14 @@ Item {
         anchors.fill: parent
         radius: card.curve
         color: card.base
-        opacity: card.glass ? 0.8 : (card.cfg.opacity || 95) / 100
+        opacity: card.soul ? 1 : card.glass ? 0.8 : (card.cfg.opacity || 95) / 100
         antialiasing: true
-        border.width: card.halo ? 1.5 : 1
-        border.color: card.halo ? Qt.alpha(card.accent, 0.85) : Qt.alpha(card.ink, card.glass ? 0.34 : 0.12)
+        border.width: card.soul ? 3 : card.halo ? 1.5 : 1
+        border.color: card.soul ? card.ink : card.halo ? Qt.alpha(card.accent, 0.85) : Qt.alpha(card.ink, card.glass ? 0.34 : 0.12)
         Behavior on color { ColorAnimation { duration: card.motion ? 270 : 0 } }
     }
     Rectangle {
-        visible: card.cfg.style === "duo"
+        visible: !card.look && card.cfg.style === "duo"
         anchors.fill: parent
         radius: card.curve
         antialiasing: true
@@ -112,6 +125,16 @@ Item {
             GradientStop { position: 0.46; color: "#00ffffff" }
             GradientStop { position: 1; color: "#13ffffff" }
         }
+    }
+
+    Image { // Lines of an old screen.
+        visible: card.terminal
+        anchors.fill: parent
+        anchors.margins: 2
+        opacity: 0.22
+        smooth: false
+        fillMode: Image.Tile
+        source: card.terminal ? "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='3' height='3'><rect width='3' height='1'/></svg>" : ""
     }
 
     Loader {
@@ -206,11 +229,13 @@ Item {
     }
     // Beside the bars, or in the middle of the card once they are gone.
     component Label: MorphText {
-        motion: card.motion && card.opacity > 0
-        width: card.sounding ? 160 : 188
+        motion: card.motion && card.opacity > 0 && !card.typing
+        width: (card.sounding ? 160 : 188) - card.indent - 12 * card.terminal
+        typing: card.typing
+        script: (card.media.title || "") + "\n" + (card.media.artist || "")
         color: card.ink
         anchors.left: parent.left
-        anchors.leftMargin: card.sounding ? 66 : 160 - shownWidth / 2
+        anchors.leftMargin: card.sounding ? 66 + card.indent : 160 + card.indent / 2 - shownWidth / 2
         Behavior on anchors.leftMargin { NumberAnimation { duration: card.motion ? 260 : 0; easing.type: Easing.InOutCubic } }
     }
     Column {
@@ -225,17 +250,56 @@ Item {
         Label {
             id: title
             label: "track"
-            width: (card.sounding ? 160 : 188) - 26 * card.hearted
+            width: (card.sounding ? 160 : 188) - card.indent - 12 * card.terminal - 26 * card.hearted
             text: card.media.title || card.media.desktop || "HUM"
             font { family: card.face; pixelSize: 14; weight: Font.DemiBold }
         }
         Label {
+            id: artist
             label: "artist"
-            motion: card.motion && card.opacity > 0 && !card.errorText && !card.hint
+            hold: title.busy
+            motion: card.motion && card.opacity > 0 && !card.typing && !card.errorText && !card.hint
             text: card.errorText || card.hint || card.media.artist || (card.media.title ? card.media.desktop : "")
                   || (card.media.desktop ? (card.media.playing ? qsTr("Playing") : qsTr("Paused")) : qsTr("No player"))
             opacity: card.errorText || card.hint ? 1 : 0.74
             font { family: card.face; pixelSize: 12 }
+        }
+    }
+    Loader {
+        active: card.soul
+        visible: labels.visible
+        opacity: labels.opacity
+        x: title.x - 18
+        y: labels.y + title.y + (title.height - height) / 2
+        sourceComponent: Canvas {
+            objectName: "soul"
+            width: 14; height: 12
+            readonly property color tone: card.accent
+            onToneChanged: requestPaint()
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.reset()
+                Scenes.sceneHeart(ctx, String(tone), 2)
+            }
+            scale: 1 + 0.35 * card.pulse
+        }
+    }
+    Rectangle { // The cursor of the terminal, after the last letter.
+        id: cursor
+        objectName: "cursor"
+        property bool lit: true
+        readonly property Item line: title.busy ? title : artist
+        visible: card.terminal && labels.visible && lit
+        opacity: labels.opacity
+        x: line.x + (line as MorphText).typedWidth + 2
+        y: labels.y + line.y + 2
+        width: 7; height: line.height - 4
+        color: card.ink
+        Timer {
+            interval: 530; repeat: true
+            running: card.terminal && card.live
+            onTriggered: cursor.lit = !cursor.lit
+            onRunningChanged: cursor.lit = true
         }
     }
     AbstractButton {
@@ -312,9 +376,46 @@ Item {
                 // Soft gain keeps the tallest bars responsive instead of clipping them.
                 height: 3 + 32 * (1 - Math.pow(1 - strength, (card.cfg.sensitivity || 175) / 100))
                 y: (36 - height) / 2
-                radius: 1.5
-                color: card.accent
+                radius: card.look ? 0 : 1.5
+                color: card.soul ? card.ink : card.accent
+                opacity: card.drawn ? 0 : 1
                 Behavior on height { NumberAnimation { duration: card.motion ? 34 : 0 } }
+            }
+        }
+    }
+    Loader {
+        active: card.drawn
+        anchors.right: parent.right
+        anchors.rightMargin: 15
+        y: 14
+        opacity: card.sounding && !card.talking ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: card.motion ? 200 : 0 } }
+        sourceComponent: Canvas {
+            id: drawing
+            objectName: "drawing"
+            width: 72; height: 36
+            property var memory: ({})
+            property real due: 0
+            property int steps: 0
+            readonly property string scene: card.scene
+            onSceneChanged: memory = {}
+            FrameAnimation {
+                running: card.live && drawing.visible
+                onTriggered: {
+                    drawing.due += Math.min(0.1, frameTime)
+                    if (drawing.due < 1 / 30) return
+                    drawing.due %= 1 / 30
+                    ++drawing.steps
+                    const gain = (card.cfg.sensitivity || 175) / 100
+                    Scenes.sceneStep(drawing.scene, drawing.memory, (card.frame.bars || []).map(bar => 1 - Math.pow(1 - Math.min(1, Math.max(0, bar)), gain)))
+                    drawing.requestPaint()
+                }
+            }
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.reset()
+                Scenes.scenePaint(scene, memory, ctx)
             }
         }
     }

@@ -478,6 +478,34 @@ private slots:
         QCOMPARE(odd["expandKey"].toString(), "CTRL+ALT+F9");
     }
 
+    void unlockedStylesStay()
+    {
+        QTemporaryDir dir;
+        Backend b;
+        const auto file = dir.filePath("hum/config.json");
+        {
+            Prefs prefs(b, file, dir.filePath("hum.desktop"));
+            QVERIFY(prefs.unlocked().isEmpty());
+            b.discover("nonsense");
+            b.discover("terminal");
+            b.discover("terminal");
+            b.discover("soul");
+            QCOMPARE(prefs.unlocked(), QStringList({"terminal", "soul"}));
+        }
+        QVERIFY(QFile::remove(file)); // Even when the settings are reset.
+        Backend other;
+        Prefs prefs(other, file, dir.filePath("hum.desktop"));
+        QCOMPARE(prefs.unlocked(), QStringList({"terminal", "soul"}));
+        QFile f(dir.filePath("hum/unlocked.json"));
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write("broken") == 6);
+        f.close();
+        prefs.readUnlocked();
+        QCOMPARE(prefs.unlocked().size(), 2);
+        other.discover("fire"); // Repairs the file.
+        Prefs again(other, file, dir.filePath("hum.desktop"));
+        QCOMPARE(again.unlocked().size(), 3);
+    }
+
     void likeShortcut()
     {
         QTemporaryDir dir;
