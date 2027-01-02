@@ -9,7 +9,7 @@
 namespace LayerShellQt {
 struct Window {
     enum Layer { LayerOverlay };
-    enum KeyboardInteractivity { KeyboardInteractivityNone };
+    enum KeyboardInteractivity { KeyboardInteractivityNone, KeyboardInteractivityExclusive };
     enum Anchor { AnchorLeft = 1, AnchorTop = 2 };
     Q_DECLARE_FLAGS(Anchors, Anchor)
     static Window *get(QWindow *) { return nullptr; }
